@@ -1,0 +1,71 @@
+id,group,question,check,expected
+1,price,YubiKey 5 NFC ราคาเท่าไหร่,price,YubiKey 5 NFC
+2,price,How much is Foxit PDF Editor+?,price,Foxit PDF Editor+
+3,price,FortiGate 70F (1 Year) ราคาเท่าไร,price,FortiGate 70F (1 Year)
+4,price,What is the price of Microsoft 365 E3?,price,Microsoft 365 E3
+5,price,Windows Server Standard 2019 กี่บาท,price,Windows Server Standard 2019
+6,price,How much does the Ruckus R650 cost?,price,Ruckus R650
+7,price,ขอราคา AnyDesk Standard (รายปี) หน่อยครับ,price,AnyDesk Standard (รายปี)
+8,price,Adobe Acrobat Pro DC for Enterprise ราคาเท่าไหร่,price,Adobe Acrobat Pro DC for Enterprise
+9,price,CrowdStrike Falcon - Enterprise ราคาเท่าไหร่,price,CrowdStrike Falcon - Enterprise
+10,price,SonarQube Developer price please,price,SonarQube Developer
+11,price,Cisco Duo Premier ราคาเท่าไหร่,contact,
+12,price,How much is PRTG 500 - Start small?,contact,
+13,recommend,Recommend me a laptop,recommend,ExpertBook|Latitude|ThinkPad|ThinkBook|ProBook|K14
+14,recommend,แนะนำโน้ตบุ๊กงบไม่เกิน 20000 บาท,recommend,ExpertBook|Latitude|ThinkPad|ThinkBook|ProBook|K14
+15,recommend,อยากได้คอมตั้งโต๊ะสำหรับออฟฟิศ,recommend,Optiplex|ThinkCentre|Think Centre|HP 280|V50a
+16,recommend,Can you suggest a firewall for a small office?,recommend,Forti|Sophos|WatchGuard|Palo|SonicWall|Sangfor
+17,recommend,แนะนำโปรแกรมกันไวรัสหน่อย,recommend,Kaspersky|ESET|Bitdefender|Sophos|Intercept|CrowdStrike|SentinelOne|Falcon|Webroot
+18,recommend,Recommend an access point for our office,recommend,Aruba|Ruckus
+19,recommend,แนะนำเครื่องสำรองไฟหน่อย,recommend,Syndome
+20,recommend,We need email security. What do you recommend?,recommend,Proofpoint|Email|grMail|Retarus|FortiMail|ESET Mail|Mail
+21,recommend,แนะนำตัวช่วยยืนยันตัวตนสองขั้นตอน,recommend,Duo|TrustKey|JumpCloud|YubiKey
+22,recommend,Recommend a backup solution for our servers,recommend,Backup|Veeam|S3|Nakivo
+23,recommend,แนะนำจอคอมหน่อย,recommend,Monitor|P2422H|ThinkVision|ProDisplay|C22-20|E2222H
+24,recommend,อยากได้ระบบเก็บ log ตาม พ.ร.บ. คอมพิวเตอร์,recommend,Log|SRAN|NetEvid|Softnix|Forti
+25,recommend,แนะนำ EDR สำหรับบริษัท,recommend,CrowdStrike|SentinelOne|Endpoint|EDR|Kaspersky
+26,recommend,What is the cheapest laptop you have?,recommend,ThinkBook 14 G2 ITL - 20VD0055TA
+27,describe,อยากป้องกันไม่ให้ข้อมูลบริษัทรั่วไหล,product,safetica|Finalcode
+28,describe,เว็บบริษัทโดนแฮกบ่อย มีอะไรช่วยป้องกันได้บ้าง,product,MontaraCloud|WAF|Appspider|Pentest|CloudFlare
+29,describe,อยากจ้างคนมาทดสอบเจาะระบบ,product,Pentest
+30,describe,I need to edit PDF files,product,Foxit|Acrobat
+31,describe,อยากประชุมออนไลน์กับลูกค้าต่างประเทศ,product,Zoom|Lark|Teams|Google Workspace|Microsoft 365
+32,describe,We want to monitor our network devices,product,PRTG|Solarwinds
+33,describe,พนักงานชอบคลิกลิงก์หลอกลวง อยากอบรมพนักงาน,product,Knowbe4|Awareness
+34,describe,อยากคุมมือถือของพนักงานจากส่วนกลาง,product,SOTI
+35,describe,อยากเช่าเซิร์ฟเวอร์บนคลาวด์ราคาไม่แพง,product,M Cloud|Lightsail|Azure VM
+36,describe,I want to sign documents electronically,product,eSign|Docusign|Ducusign|Adobe Sign
+37,describe,ตรวจสอบคุณภาพโค้ดของทีมพัฒนา,product,SonarQube
+38,describe,How can we control privileged administrator accounts?,product,BeyondTrust
+39,compare,Compare Microsoft 365 E3 and Microsoft 365 E5,compare,Microsoft 365 E3||Microsoft 365 E5
+40,compare,เปรียบเทียบ YubiKey 5 NFC กับ YubiKey 5C NFC,compare,YubiKey 5 NFC||YubiKey 5C NFC
+41,compare,Ruckus R650 vs Ruckus R750,compare,Ruckus R650||Ruckus R750
+42,compare,Office 365 E1 ต่างจาก Office 365 E3 ยังไง,compare,Office 365 E1||Office 365 E3
+43,compare,Compare Foxit PDF Editor with Foxit PDF Editor+,compare,Foxit PDF Editor||Foxit PDF Editor+
+44,none,มีโปรแกรม CRM ดูแลลูกค้าขายไหม,none,
+45,none,มีระบบ helpdesk แจ้งซ่อมไหม,none,
+46,none,Do you sell iPhones?,none,
+47,none,มีเครื่องพิมพ์เลเซอร์ขายไหม,none,
+48,none,อยากรู้ว่าข้อมูลบริษัทหลุดไปบนดาร์กเว็บไหม มีบริการอะไร,none,
+49,none,Do you have air conditioners?,none,
+50,none,ขาย PlayStation 5 ไหม,none,
+I1,ict68,โน้ตบุ๊กสำหรับงานสำนักงานตามเกณฑ์ ict68 ต้องสเปคอะไร,ict68,9
+I2,ict68,ราคากลางเซิร์ฟเวอร์แบบที่ 2 เท่าไหร่,ict68,2
+I3,ict68,จะซื้อ NAS ตามสเปคราชการ,ict68,16
+I4,ict68,เช่าระบบเก็บ log บนคลาวด์ งบราชการ มีแบบไหนบ้าง,ict68,"18,19,20"
+I5,ict68,อุปกรณ์เก็บ log แบบที่ 1 ตาม ict68 มีรุ่นไหน,ict68,21
+I6,ict68,หน่วยงานรัฐจะซื้อไฟร์วอลล์ ราคากลางเท่าไร,ict68,"24,25"
+I7,ict68,ราคากลางสวิตช์ L3 24 ช่อง,ict68,34
+I8,ict68,access point ตามเกณฑ์ราคากลางมีกี่แบบ,ict68,"35,36"
+I9,ict68,เครื่องสำรองไฟ 3 kVA ราคากลาง,ict68,62
+I10,ict68,ราคากลางเครื่องสแกนเนอร์,ict68,"53,54,55"
+I11,ict68,ict68 คอมพิวเตอร์ตั้งโต๊ะสำหรับงานประมวลผล,ict68,"5,6"
+I12,ict68,แท็บเล็ตราชการ งบ 15000 ได้แบบไหน,ict68,14
+I13,ict68,โน้ตบุ๊กสำหรับงาน AI ราคากลางปี 68,ict68,11
+I14,ict68,ราคากลางโปรแกรมป้องกันไวรัส,ict68,70
+I15,ict68,เครื่องปริ้นเลเซอร์ขาวดำแบบ network แบบที่ 2 ราคากลาง,ict68,44
+I16,ict68,SRAN NG200 เข้าเกณฑ์ ict68 ข้อไหน,ict68,23
+I17,ict68,ระบบป้องกันการบุกรุก IPS ราคากลาง,ict68,"26,27"
+I18,ict68,What are the ICT68 specs for an office all in one PC?,ict68,7
+I19,ict68,ตู้แร็ค 42U ราคากลางเท่าไหร่,ict68,30
+I20,ict68,ราคากลางลิขสิทธิ์ windows สำหรับเครื่องแม่ข่าย,ict68,66
