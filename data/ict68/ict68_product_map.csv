@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 item,title,basis
 18,zcrLog ICTC1 - Log พรบ. Cloud ICT1,ชื่อสินค้าระบุ Cloud ICT1 และราคาเท่าราคากลาง
 19,zcrLog ICTC2 - Log พรบ. Cloud ICT2,ชื่อสินค้าระบุ Cloud ICT2 และราคาเท่าราคากลาง
@@ -9,3 +10,15 @@ item,title,basis
 22,SRAN NG100 - Log ICT 2,"คำอธิบายสินค้าระบุ ตรงตาม Spec ICT แบบที่ 2 (10,000 eps)"
 23,zcrLog ICT3 - Log พรบ. ICT 3,ชื่อสินค้าระบุ ICT 3 และราคาเท่าราคากลาง
 23,SRAN NG200 - Log ICT 3,"คำอธิบายสินค้าระบุ ตรงตาม Spec ICT แบบที่ 3 (20,000 eps)"
+=======
+item,title,basis,basis_en
+18,zcrLog ICTC1 - Log พรบ. Cloud ICT1,ชื่อสินค้าระบุ Cloud ICT1 และราคาเท่าราคากลาง,product name states Cloud ICT1 and its price equals the reference price
+19,zcrLog ICTC2 - Log พรบ. Cloud ICT2,ชื่อสินค้าระบุ Cloud ICT2 และราคาเท่าราคากลาง,product name states Cloud ICT2 and its price equals the reference price
+20,zcrLog ICTC3 - Log พรบ. Cloud ICT3,ชื่อสินค้าระบุ Cloud ICT3 และราคาเท่าราคากลาง,product name states Cloud ICT3 and its price equals the reference price
+21,zcrLog ICT1 - Log พรบ. ICT 1,ชื่อสินค้าระบุ ICT 1 และราคาเท่าราคากลาง,product name states ICT 1 and its price equals the reference price
+21,SRAN NG50 - Log ICT 1,"คำอธิบายสินค้าระบุ ตรงตาม Spec ICT แบบที่ 1 (1,000 eps)","product page states it matches ICT spec type 1 (1,000 eps)"
+22,zcrLog ICT2 - Log พรบ. ICT 2,ชื่อสินค้าระบุ ICT 2 และราคาเท่าราคากลาง,product name states ICT 2 and its price equals the reference price
+22,SRAN NG100 - Log ICT 2,"คำอธิบายสินค้าระบุ ตรงตาม Spec ICT แบบที่ 2 (10,000 eps)","product page states it matches ICT spec type 2 (10,000 eps)"
+23,zcrLog ICT3 - Log พรบ. ICT 3,ชื่อสินค้าระบุ ICT 3 และราคาเท่าราคากลาง,product name states ICT 3 and its price equals the reference price
+23,SRAN NG200 - Log ICT 3,"คำอธิบายสินค้าระบุ ตรงตาม Spec ICT แบบที่ 3 (20,000 eps)","product page states it matches ICT spec type 3 (20,000 eps)"
+>>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23

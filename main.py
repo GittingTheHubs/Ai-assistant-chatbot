@@ -20,12 +20,17 @@ MODEL = "qwen2.5:7b"
 
 NUM_CTX = 16384
 NUM_PREDICT = 700
+<<<<<<< HEAD
 # 0 + fixed seed: the same question gets the same answer
 # (charter KPI: same top product in >= 90% of 5 repeats).
+=======
+# 0 + fixed seed: fewer differences between repeats. Not a guarantee:
+# the wording can still change when Ollama reuses its prompt cache.
+>>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 TEMPERATURE = 0.0
 SEED = 42
 
-DATASET = "products_enriched.csv"
+DATASET = "products_live.csv"
 
 MAX_MEMORY_TURNS = 6
 MAX_DOC_CHARS = 1800
@@ -522,6 +527,12 @@ def contains_cjk(text: str) -> bool:
 # QUESTION INTENT
 # ============================================================
 
+SPEC_WORDS = re.compile(
+    r"แรม|ซีพียู|ความจุ|การ์ดจอ|หน้าจอ|น้ำหนัก"
+    r"|(?<![a-z])(?:ram|cpu|ssd|storage|memory|weight)(?![a-z])"
+)
+
+
 def is_price_question(query: str) -> bool:
 
     phrases = [
@@ -543,6 +554,14 @@ def is_price_question(query: str) -> bool:
         "เท่าไร",
         "ค่าใช้จ่าย",
     ]
+
+    # "แรมเท่าไหร่" asks how much RAM, not how many baht.
+    if SPEC_WORDS.search(normalize_text(query)):
+        phrases = [
+            phrase
+            for phrase in phrases
+            if phrase not in ("เท่าไหร่", "เท่าไร", "how much")
+        ]
 
     return has_any_phrase(query, phrases)
 
@@ -634,6 +653,22 @@ def is_followup_question(query: str) -> bool:
 
 CATEGORY_RULES = [
     (
+        "monitor",
+        {
+            "label": "monitor",
+            # No bare "monitor": "monitor our network" is the verb.
+            "triggers": [
+                "a monitor", "computer monitor", "computer monitors",
+                "pc monitor", "office monitors",
+                "จอคอม", "จอมอนิเตอร์", "จอภาพ", "จอแสดงผล",
+            ],
+            "title": r"\| monitor|thinkvision|prodisplay",
+            "type": r"^monitor$",
+            "category": r"",
+            "exclude": r"",
+        },
+    ),
+    (
         "laptop",
         {
             "label": "laptop",
@@ -665,7 +700,7 @@ CATEGORY_RULES = [
             "triggers": [
                 "desktop", "desktops", "pc", "workstation",
                 "all-in-one", "optiplex", "thinkcentre",
-                "คอมพิวเตอร์ตั้งโต๊ะ",
+                "คอมพิวเตอร์ตั้งโต๊ะ", "ออลอินวัน",
             ],
             "title": (
                 r"desktop|optiplex|thinkcentre|workstation|"
@@ -673,7 +708,7 @@ CATEGORY_RULES = [
             ),
             "type": r"desktop",
             "category": r"desktop",
-            "exclude": r"laptop|notebook|monitor",
+            "exclude": r"laptop|notebook|monitor|backup|vmware|kaspersky|red hat",
         },
     ),
     (
@@ -810,7 +845,8 @@ CATEGORY_RULES = [
             "title": r"access point|ruckus|aruba|juniper|switch|router|wireless",
             "type": r"network hardware|wireless",
             "category": r"network hardware|wireless|networking",
-            "exclude": r"firewall",
+            # Juniper SRX are firewalls.
+            "exclude": r"firewall|\bsrx",
         },
     ),
     (
@@ -886,6 +922,7 @@ CATEGORY_RULE_MAP = dict(CATEGORY_RULES)
 # ------------------------------------------------------------
 
 HARDWARE_CATEGORIES = {
+    "monitor",
     "laptop",
     "desktop",
     "ups",
@@ -918,6 +955,7 @@ CATEGORY_FUZZY_VOCAB = sorted(
 # "antivirus / endpoint protections", so the awkward ones are
 # spelled out.
 CATEGORY_PLURALS = {
+    "monitor": "monitors",
     "laptop": "laptops",
     "desktop": "desktop PCs",
     "antivirus": "antivirus / endpoint protection products",
@@ -1287,6 +1325,8 @@ def fuzzy_product_match(query: str) -> Optional[str]:
 
     if all(
         word in generic_words
+        or word in STOPWORDS
+        or word in USE_CASE_VOCAB
         for word in q.split()
     ):
         return None
@@ -1479,7 +1519,9 @@ def filter_category(
 # PRICE HELPERS
 # ============================================================
 
-AMOUNT = r"([\d,]+(?:\.\d+)?)\s*(k\b|thb|baht|บาท)?"
+AMOUNT = r"([\d,]+(?:\.\d+)?)\s*(k\b|thb|baht|บาท|พัน|หมื่น|แสน|ล้าน)?"
+
+THAI_AMOUNT_UNITS = {"พัน": 1e3, "หมื่น": 1e4, "แสน": 1e5, "ล้าน": 1e6}
 
 
 def _parse_amount(number: str, unit: Optional[str]) -> float:
@@ -1492,6 +1534,8 @@ def _parse_amount(number: str, unit: Optional[str]) -> float:
 
     if unit and unit.strip().lower() == "k":
         value *= 1000
+
+    value *= THAI_AMOUNT_UNITS.get(unit or "", 1)
 
     return value
 
@@ -1562,7 +1606,8 @@ def extract_price_thresholds(
             within |
             max |
             maximum |
-            budget\s+of |
+            budget\s+(?:of|is) |
+            only\s+have |
             <=? |
             ไม่เกิน |
             ต่ำกว่า |
@@ -2028,6 +2073,28 @@ def brand_pattern(brand: str) -> str:
     )
 
 
+BRAND_NEGATION = (
+    r"(?:ไม่เอา|ไม่ใช่|ไม่ชอบ|ยกเว้น|(?<![a-z])(?:not|no|don t want|don t like|except|without|"
+    r"other than|anything but)(?![a-z]))"
+    r"\s*(?:ยี่ห้อ|แบรนด์|ของ|from|the|a|an|any)?\s*"
+)
+
+
+def negated_brands(query: str) -> List[str]:
+    """Brands the customer rules out: "ไม่เอา Asus", "not Dell"."""
+
+    text = normalize_text(query)
+
+    return sorted({
+        ALIAS_TO_BRAND[alias]
+        for alias in SORTED_ALIASES
+        if re.search(
+            BRAND_NEGATION + re.escape(alias) + r"(?![a-z0-9])",
+            text,
+        )
+    })
+
+
 def filter_brand(dataframe, brand: Optional[str]):
 
     if not brand:
@@ -2357,7 +2424,7 @@ CHEAPEST_PHRASES = [
     "cheapest", "cheaper", "least expensive", "lowest price",
     "lowest priced", "most affordable", "best price",
     "budget option", "entry level",
-    "ถูกที่สุด", "ราคาถูกที่สุด", "ราคาต่ำสุด",
+    "ถูกที่สุด", "ราคาถูกที่สุด", "ราคาต่ำสุด", "ถูกกว่า", "ถูกสุด",
 ]
 
 EXPENSIVE_PHRASES = [
@@ -3342,7 +3409,12 @@ def parse_recommendation_request(
     """
 
     category = detect_category(query) or fallback_category
+    exclude_brands = negated_brands(query)
     brand = detect_brand(query)
+
+    if brand in exclude_brands:
+        brand = None
+
     use_case = detect_use_case(query)
     sort_mode = detect_sort_mode(query)
 
@@ -3355,6 +3427,7 @@ def parse_recommendation_request(
     return {
         "category": category,
         "brand": brand,
+        "exclude_brands": exclude_brands,
         "use_case": use_case,
         "sort_mode": sort_mode,
         "min_price": min_price,
@@ -3364,10 +3437,189 @@ def parse_recommendation_request(
     }
 
 
+REFINEMENT_LEAD = re.compile(
+    r"^(?:how about|what about|what if|and|but|for|or|with|any|"
+    r"anything|something|also|make it)\b"
+    r"|^(?:แล้ว|ถ้า|ขอ|เอา|อยากได้|สำหรับ|มีตัว|มีรุ่น)|(?:ล่ะ|หล่ะ|ละ)$"
+)
+
+# These can describe the customer's company instead of the product:
+# "แล้วบริษัทเปิดกี่โมง". In Thai they count only after "สำหรับ".
+AMBIGUOUS_USE_CASES = {"business", "office", "work", "enterprise", "security"}
+
+MORE_OPTIONS = [
+    "other option", "other options", "more options", "another one",
+    "other models", "anything else", "รุ่นอื่น", "ตัวอื่น", "แบบอื่น",
+    "ยี่ห้ออื่น", "อีกตัว", "อีกรุ่น",
+]
+
+# A wish the customer can add to a shortlist, and the words that would
+# show it in the catalog. No evidence -> the answer says so.
+TRAITS = {
+    "weight or portability": (
+        ["light", "lighter", "lightweight", "portable", "เบา", "พกพา"],
+        ["lightweight", "portable", "น้ำหนักเบา", "พกพา"],
+    ),
+    "size or capacity": (
+        ["bigger", "larger", "smaller", "ใหญ่กว่า", "เล็กกว่า", "ใหญ่ๆ", "เล็กๆ"],
+        [],
+    ),
+    "speed": (
+        ["faster", "more powerful", "แรงกว่า", "แรงๆ", "เร็วกว่า", "เร็วๆ"],
+        [],
+    ),
+    "battery life": (
+        ["battery", "แบต"],
+        ["battery life", "แบตเตอรี่"],
+    ),
+}
+
+# A type inside a category that must be matched, not just preferred.
+SUBTYPES = [
+    (["all-in-one", "all in one", "aio", "ออลอินวัน"], r"all-in-one|\baio\b"),
+]
+
+
+def detect_traits(query: str) -> List[str]:
+
+    return [
+        name
+        for name, (triggers, _) in TRAITS.items()
+        if has_any_phrase(query, triggers)
+    ]
+
+
+SPEC_AMOUNT = re.compile(r"\d\s*(?:gb|tb|inch|นิ้ว)")
+
+
+def names_something_else(query: str, category: Optional[str]) -> bool:
+    """
+    "Do you have air conditioners?" after a laptop shortlist: none of
+    the words describes any product of that category. English only,
+    Thai has no word boundaries to split on.
+    """
+
+    wants = [
+        word
+        for word in extract_requirements(
+            # "how about" is not something the customer wants
+            REFINEMENT_LEAD.sub(" ", normalize_text(query)),
+            category,
+            detect_brand(query),
+            detect_use_case(query),
+        )
+        if word.isascii() and not word[0].isdigit() and word != "only"
+    ]
+
+    if not wants or not category:
+        return False
+
+    trait_words = {
+        word
+        for triggers, _ in TRAITS.values()
+        for trigger in triggers
+        for word in trigger.split()
+    }
+
+    wants = [word for word in wants if word not in trait_words]
+
+    # "anything except Dell" wants nothing new.
+    if not wants or negated_brands(query):
+        return False
+
+    blobs = filter_category(df, category)["_blob"]
+
+    return not any(
+        blobs.str.contains(word, regex=False).any()
+        for word in wants
+    )
+
+
+# About the company, not the products: never narrows a shortlist.
+SERVICE_WORDS = [
+    "สาขา", "ส่งของ", "จัดส่ง", "ค่าส่ง", "ติดต่อ", "โทร", "ที่อยู่",
+    "กี่โมง", "พนักงาน", "ใบเสนอราคา", "บริการ", "ประกัน",
+    "shipping", "delivery", "address", "contact", "quotation", "warranty",
+]
+
+
+def is_refinement(query: str, category: Optional[str]) -> bool:
+    """
+    "how about gaming?" / "งบไม่เกิน 20000 ล่ะ" straight after a
+    shortlist: a new constraint on the same kind of product.
+    """
+
+    if (
+        not category
+        or has_any_phrase(query, SERVICE_WORDS)
+        or names_something_else(query, category)
+    ):
+        return False
+
+    if extract_price_thresholds(query) != (None, None):
+        return True
+
+    if detect_sort_mode(query) != "relevance":
+        return True
+
+    if has_any_phrase(query, MORE_OPTIONS) or negated_brands(query):
+        return True
+
+    # "เบา" alone could be anything; a wish is short.
+    if detect_traits(query) and len(query) <= 40:
+        return True
+
+    use_case = detect_use_case(query)
+
+    if use_case and use_case not in AMBIGUOUS_USE_CASES:
+        return True
+
+    if not REFINEMENT_LEAD.search(normalize_text(query)):
+        return False
+
+    if use_case and (not wants_thai(query) or "สำหรับ" in query):
+        return True
+
+    return bool(
+        detect_brand(query)
+        or SPEC_AMOUNT.search(normalize_text(query))
+    )
+
+
+def inherited_constraints(memory: List[dict]) -> dict:
+    """
+    Budget, brand and use case from the shortlist turns this question
+    continues, newest first, back to the turn that named the category.
+    """
+
+    inherited = {"exclude_brands": []}
+
+    for turn in reversed(memory or []):
+
+        if not turn.get("recommendations"):
+            break
+
+        request = parse_recommendation_request(turn["user"])
+
+        inherited["exclude_brands"] += request["exclude_brands"]
+
+        for key in ("brand", "use_case", "min_price", "max_price"):
+
+            if inherited.get(key) is None:
+                inherited[key] = request[key]
+
+        if request["category"]:
+            break
+
+    return inherited
+
+
 def handle_recommendation(
     query: str,
     fallback_category: Optional[str] = None,
     debug: bool = False,
+    inherited: Optional[dict] = None,
+    exclude: Optional[List[str]] = None,
 ) -> Recommendation:
 
     request = parse_recommendation_request(
@@ -3375,10 +3627,44 @@ def handle_recommendation(
         fallback_category,
     )
 
+    for key, value in (inherited or {}).items():
+
+        if key == "exclude_brands":
+            # Asking for the brand by name brings it back.
+            request[key] = [
+                brand
+                for brand in request[key] + value
+                if brand != request["brand"]
+            ]
+
+        elif request[key] is None:
+            request[key] = value
+
+    if request["brand"] in request["exclude_brands"]:
+        request["brand"] = None
+
+    source = df
+
+    if exclude:
+        source = source[~source["Title"].isin(exclude)]
+
+    for brand in request["exclude_brands"]:
+        source = source[~source.index.isin(filter_brand(source, brand).index)]
+
+    for triggers, pattern in SUBTYPES:
+
+        if has_any_phrase(query, triggers):
+            source = source[source["_blob"].str.contains(pattern, regex=True)]
+
+    traits = detect_traits(query)
+
+    for trait in traits:
+        request["wants"] = request["wants"] + TRAITS[trait][1]
+
     if debug:
         print(f"[DEBUG] Recommendation request: {request}")
 
-    return build_shortlist(
+    result = build_shortlist(
         category=request["category"],
         brand=request["brand"],
         use_case=request["use_case"],
@@ -3387,7 +3673,37 @@ def handle_recommendation(
         max_price=request["max_price"],
         sort_mode=request["sort_mode"],
         count=request["count"],
+        source=source,
     )
+
+    unknown = [
+        trait
+        for trait in traits
+        if not any(
+            word in row["_blob"]
+            for row in result.rows
+            for word in TRAITS[trait][1]
+        )
+    ]
+
+    if unknown and not result.is_empty:
+
+        # The shortlist text is built here, not by the LLM, so it can
+        # follow the customer's language.
+        names = ", ".join(unknown)
+
+        result.note = " ".join(filter(None, [
+            result.note,
+            (
+                f"หมายเหตุ: แคตตาล็อกไม่มีข้อมูลสำหรับเรียงตามเรื่องนี้ ({names}) "
+                "กรุณาสอบถามฝ่ายขาย"
+                if wants_thai(query)
+                else f"Note: the catalog has no data to rank by {names}; "
+                "please check with our sales team."
+            ),
+        ]))
+
+    return result
 
 
 def handle_shortlist_followup(
@@ -4095,6 +4411,36 @@ def resolve_ordinal_reference(
         return titles[0]
 
     return None
+
+
+THIRD_REFERENCES = [
+    "the third one", "third one", "the third", "option c",
+    "number three",
+    "ตัวที่สาม", "อันที่สาม", "รุ่นที่สาม", "ตัวที่ 3", "ตัวที่3",
+]
+
+LAST_REFERENCES = ["the last one", "ตัวสุดท้าย", "อันสุดท้าย"]
+
+
+def resolve_shortlist_ordinal(
+    query: str,
+    titles: List[str],
+) -> Optional[str]:
+    """
+    "ตัวแรกแรมเท่าไหร่" -> the first product recommended.
+    """
+
+    # "อีกตัว" after a list asks for more, not for the second.
+    if not titles or has_phrase(query, "อีกตัว"):
+        return None
+
+    if has_any_phrase(query, THIRD_REFERENCES):
+        return titles[2] if len(titles) > 2 else None
+
+    if has_any_phrase(query, LAST_REFERENCES):
+        return titles[-1]
+
+    return resolve_ordinal_reference(query, titles)
 
 
 PRICE_FOLLOWUP_PHRASES = [
@@ -5438,12 +5784,21 @@ def _process_question_core(
     # follow-up ("What features does it have?") keeps it.
     # --------------------------------------------------------
 
+    refinement = (
+        bool(memory and memory[-1].get("recommendations"))
+        and not explicit_product
+        and not shortlist_followup
+        and detected_category is None
+        and is_refinement(question, current_category)
+    )
+
     new_search = (
         not shortlist_followup
         and (
             explicit_product is not None
             or recommend_intent
             or browse_intent
+            or refinement
         )
     )
 
@@ -5490,11 +5845,35 @@ def _process_question_core(
     # by the LLM, so prices and minimum specs stay exact.
     # ========================================================
 
+<<<<<<< HEAD
     if ict68.is_ict68_query(question):
 
         return (
             ict68.answer(question, df, explicit_product),
             explicit_product,
+=======
+    ict68_question = ict68.with_context(question, memory)
+
+    # Two named products: the customer wants a comparison.
+    if ict68_question and not (
+        is_comparison_question(question)
+        and len(find_product_mentions(question)) >= 2
+    ):
+
+        ict68_product = explicit_product
+
+        # "เข้าเกณฑ์ ict68 ไหม" after talking about one product.
+        if (
+            not ict68_product
+            and ict68.PRODUCT_CHECK.search(question.lower())
+            and not ict68.find_items(question)
+        ):
+            ict68_product = active_product
+
+        return (
+            ict68.answer(ict68_question, df, ict68_product),
+            ict68_product or active_product,
+>>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
             current_category,
             "ICT68 Engine",
         )
@@ -5529,6 +5908,20 @@ def _process_question_core(
             question,
             comparison_titles,
         )
+
+    # The newest list wins: get_last_recommendations() is empty once a
+    # comparison came after the shortlist.
+    if not ordinal and not comparison_intent and not explicit_product:
+
+        ordinal = resolve_shortlist_ordinal(question, previous_titles)
+
+        if ordinal:
+            shortlist_followup = False
+            refinement = False
+            recommend_intent = False
+            browse_intent = False
+            comparison_titles = []
+            _set_pending_recommendations(previous_titles)
 
     if ordinal:
 
@@ -5646,6 +6039,7 @@ def _process_question_core(
     if (
         is_price_question(question)
         and not recommend_intent
+        and not refinement
     ):
 
         response = None
@@ -5658,6 +6052,7 @@ def _process_question_core(
             not active_product
             and not new_search
             and previous_titles
+            and not names_something_else(question, current_category)
         ):
 
             response = shortlist_price_answer(
@@ -5702,14 +6097,32 @@ def _process_question_core(
     # ========================================================
 
     if (
-        (recommend_intent or browse_intent)
+        (recommend_intent or browse_intent or refinement)
         and not explicit_product
     ):
 
+        # The previous category is only a guess. Drop it when the
+        # customer names something that category does not have.
+        fallback = (
+            None
+            if names_something_else(question, current_category)
+            else current_category
+        )
+
         result = handle_recommendation(
             question,
-            fallback_category=current_category,
+            fallback_category=fallback,
             debug=debug,
+            inherited=(
+                inherited_constraints(memory)
+                if refinement
+                else None
+            ),
+            exclude=(
+                previous_titles
+                if refinement and has_any_phrase(question, MORE_OPTIONS)
+                else None
+            ),
         )
 
         if not result.is_empty:
@@ -5738,7 +6151,7 @@ def _process_question_core(
                 "Recommendation Engine",
             )
 
-        if recommend_intent:
+        if recommend_intent or refinement:
 
             # The customer clearly asked for a recommendation and
             # nothing in the catalog matches. Say so, rather than

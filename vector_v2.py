@@ -6,13 +6,23 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_ollama import OllamaEmbeddings
 
+from vector_sync import sync
 
+<<<<<<< HEAD
 SRC = "products_enriched.csv"
+=======
+
+SRC = "products_live.csv"
+>>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 
 # Override with the EMBED_MODEL env var (eval/recall_at_k.py compares
 # models). Each model keeps its own DB: vectors from different models
 # cannot share one collection.
+<<<<<<< HEAD
 # bge-m3 reads Thai; mxbai-embed-large did not (Thai Recall@5 96% vs 26%,
+=======
+# bge-m3 reads Thai; mxbai-embed-large did not (Thai hit@5 26/27 vs 7/27,
+>>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 # eval/recall_at_k.py). First run builds its DB: `ollama pull bge-m3` first.
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "bge-m3")
 DB_LOCATION = (
@@ -22,8 +32,8 @@ DB_LOCATION = (
 )
 
 # IMPORTANT:
-# Set True ONCE if you want to rebuild the database after changing
-# products_enriched.csv or changing the embedding/content structure.
+# vector_sync picks up catalog and content changes. Set True ONCE only to
+# rebuild a damaged database.
 REBUILD_DB = False
 
 DESC_CHARS = 1500
@@ -42,8 +52,15 @@ print(f"Loaded {len(df)} products, {len(df.columns)} columns")
 # EMBEDDING MODEL
 # ============================================================
 
+# Set EMBED_ON_CPU=1 when the GPU cannot hold bge-m3 and qwen2.5:7b together
+# (6 GB): otherwise Ollama swaps the two models on every question.
 embeddings = OllamaEmbeddings(
+<<<<<<< HEAD
     model=EMBED_MODEL
+=======
+    model=EMBED_MODEL,
+    num_gpu=0 if os.environ.get("EMBED_ON_CPU") == "1" else None,
+>>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 )
 
 
@@ -120,7 +137,7 @@ def build_content(row):
 
 documents = []
 
-for i, row in df.iterrows():
+for _, row in df.iterrows():
 
     title = str(
         row.get("Title", "")
@@ -165,7 +182,7 @@ for i, row in df.iterrows():
                 ),
             },
 
-            id=str(i),
+            id=row["Handle"],
         )
     )
 
@@ -187,42 +204,12 @@ vector_store = Chroma(
 
 
 # ============================================================
-# BUILD DATABASE IF EMPTY
+# SYNC DATABASE
 # ============================================================
 
-if vector_store._collection.count() == 0:
+embedded, deleted = sync(vector_store, documents)
 
-    print("Building vector database...")
-
-    batch_size = 25
-
-    for i in range(
-        0,
-        len(documents),
-        batch_size
-    ):
-
-        batch = documents[
-            i:i + batch_size
-        ]
-
-        print(
-            f"  Embedding {i + 1} - "
-            f"{min(i + batch_size, len(documents))}"
-        )
-
-        vector_store.add_documents(
-            batch
-        )
-
-    print("Done!")
-
-else:
-
-    print(
-        "Database already exists. "
-        "Skipping embedding."
-    )
+print(f"Embedded {embedded} new or changed products, removed {deleted}.")
 
 
 print(
@@ -232,15 +219,15 @@ print(
 
 
 # ============================================================
-# MMR RETRIEVER
+# RETRIEVER
 # ============================================================
 
 retriever = vector_store.as_retriever(
-    search_type="mmr",
+    # MMR filled the context with unrelated products: precision@5 on
+    # eval/thai_queries.csv was 32% with MMR, 62% with similarity.
+    search_type="similarity",
 
     search_kwargs={
         "k": 6,
-        "fetch_k": 25,
-        "lambda_mult": 0.6,
     },
 )
