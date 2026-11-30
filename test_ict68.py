@@ -8,6 +8,7 @@ Run:
     python test_ict68.py
 """
 
+import re
 import sys
 
 from test_recommend import bot, check, section, FAILURES  # installs stubs
@@ -22,6 +23,20 @@ def ask(question, memory=None):
     return answer, kind
 
 
+class Session:
+    """Several turns through the real router, like chat_app.py."""
+
+    def __init__(self, product=None):
+        self.product, self.category, self.memory = product, None, []
+
+    def ask(self, question):
+        answer, self.product, self.category, kind = bot.process_question(
+            question, self.product, self.category, self.memory, False
+        )
+        bot.add_memory(self.memory, question, answer, self.product)
+        return answer, kind
+
+
 def nums(question):
     return [i["item"] for i in ict68.find_items(question)]
 
@@ -34,7 +49,7 @@ def test_data():
     check(all(i["price"] > 0 for i in ict68.ITEMS), "every item has a price")
     check(all(str(i["specs"]).strip() for i in ict68.ITEMS), "every item has specs")
 
-    # Every ราคากลาง, read a second time from the PDF headings.
+    # Every ราคากลาง, typed separately from ict68_items.csv.
     pdf_prices = [
         130000, 330000, 780000, 20000, 24000, 34000, 20000, 26000, 19000, 24000,
         30000, 17000, 21000, 10000, 22000, 35000, 590000, 8000, 13000, 18000,
@@ -69,6 +84,7 @@ def test_intent():
     for q in [
         "zcrLog ICT1 ราคาเท่าไหร่", "Recommend me a laptop", "แนะนำ firewall",
         "Compare Safetica and Safetica Pro", "ราคา SRAN NG50",
+        "มีส่วนลดสำหรับหน่วยงานรัฐไหม", "แบบที่ 2", "งบ 20,000", "store policy",
     ]:
         check(not ict68.is_ict68_query(q), f"not ICT68: {q}")
 
@@ -94,6 +110,17 @@ def test_item_detection():
         "ราคากลาง os server": [66],
         "โปรแกรมสำนักงาน ราคากลาง": [67, 68, 69],
         "โน้ตบุ๊ก งบ 20,000 ict68": [9, 12],
+        "โน้ตบุ๊ก งบ 5,000 ict68": [],
+        "ราคากลางups": [59, 60, 61, 62, 63],
+        "ราคากลางnas": [16],
+        "สเปคราชการ จัดเก็บlog": [18, 19, 20, 21, 22, 23],
+        "ราคากลางเครื่องips": [26, 27],
+        "ราคากลางจอคอมพิวเตอร์": [57, 58],
+        "ราคากลางตู้ rack สำหรับ server": [29, 30],
+        "ราคากลาง ups สำหรับ server": [59, 60, 61, 62, 63],
+        "ราคากลาง windows server": [66],
+        "ราคากลางโปรแกรม windows": [65, 66],
+        "ราคากลางโน้ตบุ๊ก windows": [9, 10, 11, 12, 13],
         "ict68 คืออะไร": [],
     }
     for q, expected in cases.items():
@@ -130,9 +157,54 @@ def test_answers():
     check("ระบุแบบที่" in answer, "many items -> short list with a hint")
 
 
+def test_routing():
+    section("ICT68 routing across turns")
+
+    # Every example the overview suggests must reach the engine.
+    overview, _ = ask("ict68 คืออะไร")
+    examples = re.findall(r'"([^"]+)"', overview)
+    check(len(examples) == 4, f"overview shows 4 examples (got {len(examples)})")
+    for q in examples:
+        answer, kind = ask(q)
+        check(kind == "ICT68 Engine" and "### ข้อ" in answer, f"example works: {q}")
+
+    # Every hint a list answer suggests must narrow that list.
+    s = Session()
+    s.ask("ราคากลาง firewall")
+    answer, kind = s.ask("แบบที่ 2")
+    check(kind == "ICT68 Engine" and "### ข้อ 25" in answer
+          and "### ข้อ 24" not in answer, "firewall -> แบบที่ 2 = item 25 only")
+
+    s = Session()
+    s.ask("โน้ตบุ๊กตามเกณฑ์ ict68")
+    answer, kind = s.ask("งบ 18,000")
+    check(kind == "ICT68 Engine" and "### ข้อ 12" in answer, "notebook -> งบ 18,000 = item 12")
+    answer, _ = s.ask("งบ 5,000")
+    check("ไม่มีข้อเกณฑ์" in answer and "17,000" in answer, "budget too low is said plainly")
+    answer, kind = s.ask("ข้อ 24")
+    check(kind == "ICT68 Engine" and "### ข้อ 24" in answer, "explicit item as a follow-up")
+
+    s = Session()
+    s.ask("SRAN NG50 เข้าเกณฑ์ ict68 ข้อไหน")
+    answer, _ = s.ask("ข้อ 24")
+    check("### ข้อ 24" in answer and "SRAN" not in answer, "explicit item drops the old product")
+
+    s = Session("SRAN NG50 - Log ICT 1")
+    answer, _ = s.ask("เข้าเกณฑ์ ict68 ไหม")
+    check("ข้อ 21" in answer, "active product is checked against the criteria")
+    check(s.product == "SRAN NG50 - Log ICT 1", "active product is kept")
+
+    _, kind = ask("Compare Safetica and Safetica Pro ราคากลาง")
+    check(kind == "Comparison Engine", "two named products still compare")
+
+    answer, _ = ask("ราคากลาง Log แบบที่ 1")
+    check("รอฝ่ายขายยืนยัน" in answer and "ที่ตรงเกณฑ์" not in answer,
+          "products are not claimed as verified")
+
+
 if __name__ == "__main__":
 
-    for test in [test_data, test_intent, test_item_detection, test_answers]:
+    for test in [test_data, test_intent, test_item_detection, test_answers, test_routing]:
         try:
             test()
         except Exception as exc:

@@ -90,6 +90,6 @@ Compare the Thai query with its English/product-name twin:
   'โปรแกรมป้องกัน...'   vs  'data loss prevention'
 
 If the SHORT/English one finds the product but the Thai sentence does
-not, the embedding model (mxbai-embed-large) cannot read Thai.
+not, the embedding model probably cannot read Thai.
 That is fixed by switching the embedding model, not the prompt.
 """)

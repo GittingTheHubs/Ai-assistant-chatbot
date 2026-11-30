@@ -11,7 +11,8 @@ or a spec.
 
     data/ict68/ict68_items.csv        70 items: price + minimum specs
     data/ict68/ict68_product_map.csv  item -> MON product title,
-                                      only where it is confirmed
+                                      likely matches, not yet
+                                      verified by MON sales
 
 shortcut: ict68_items.csv was transcribed by hand from the PDF in
 data/ict68/, re-transcribe (or add a PDF parser) when the next
@@ -57,63 +58,116 @@ CONTACT = (
 
 INTENT = re.compile(
     r"ict\s*-?\s*6\d"
-    r"|ราคากลาง|คุณลักษณะพื้นฐาน|งบราชการ|ราชการ|ภาครัฐ|หน่วยงานรัฐ"
-    r"|\btor\b|กระทรวงดิจิทัล|กระทรวง\s*de\b"
-    r"|(?:spec|สเปค|สเปก|เกณฑ์|ตาม|เข้า)\s*ict"
+    r"|ราคากลาง|คุณลักษณะพื้นฐาน|งบราชการ|(?:สเปค|สเปก)ราชการ"
+    r"|(?<![a-z])tor(?![a-z])|กระทรวงดิจิทัล|กระทรวง\s*de(?![a-z])"
+    r"|(?:spec|สเปค|สเปก|เกณฑ์|ตาม|เข้า)\s*ict|ict\s*แบบ"
+    r"|government\s+(?:price|spec|procurement)"
 )
+
+# Only a criteria question when it also names equipment:
+# "มีส่วนลดสำหรับหน่วยงานรัฐไหม" is not one.
+GOVERNMENT = re.compile(r"ราชการ|ภาครัฐ|หน่วยงานรัฐ")
+
+# "ข้อ 24", "แบบที่ 2", "งบ 20,000", "1.5 kVA": narrows the last answer.
+REFINEMENT = re.compile(
+    r"ข้อ(?:ที่)?\s*\d|แบบ(?:ที่)?\s*\d|งบ[^\d]{0,12}\d"
+    r"|\d\s*(?:kva|va|u|นิ้ว|ช่อง|หน้า)(?![a-z])"
+)
+
+PRODUCT_CHECK = re.compile(r"(?:เข้า|ตรง|ผ่าน|ตาม)\s*(?:เกณฑ์|สเปค|สเปก|ict)")
 
 
 def is_ict68_query(question: str) -> bool:
-    return bool(INTENT.search(question.lower()))
+    q = question.lower()
+    return bool(
+        INTENT.search(q)
+        or (GOVERNMENT.search(q) and _group(q) is not None)
+    )
+
+
+def with_context(question: str, memory: List[dict]) -> Optional[str]:
+    """
+    The question to answer from the criteria, or None when this turn is
+    not about ICT68. A refinement is joined to the questions it narrows.
+    """
+    if is_ict68_query(question):
+        return question
+
+    q = question.lower()
+
+    # Naming equipment again without ราคากลาง/ICT68 is a catalog question.
+    if not REFINEMENT.search(q) or _group(q) is not None:
+        return None
+
+    parts = [question]
+    explicit = re.search(r"ข้อ(?:ที่)?\s*\d", q)
+    for turn in reversed(memory or []):
+        if DISCLAIMER not in turn.get("assistant", ""):
+            return None
+        # Newest text first, so its tier, size and budget win.
+        parts.append(turn["user"])
+        if explicit:
+            return question
+        if is_ict68_query(turn["user"]):
+            return " ".join(parts)
+    return None
 
 
 # ============================================================
 # ITEM DETECTION
 # ============================================================
 
+# "ups สำหรับ server" is about the UPS.
+PURPOSE = re.compile(r"สำหรับ|เพื่อ|ใช้กับ|(?<![a-z])for(?![a-z])")
+
+# ASCII lookarounds instead of \b: Thai letters are \w, so \b would
+# miss "ราคากลางups".
 # First match wins, so the specific groups come before the
 # generic ones ("multifunction" before "printer", "load balancer"
 # and "OS" before "server").
 GROUPS = [
+    (r"windows\s*server", [66]),
+    (r"จอ\s*(?:แสดง)?(?:ภาพ)?\s*(?:คอม|pc)", [57, 58]),
     (r"load\s*balanc|กระจายการทำงาน", [38]),
     (r"co-?location|เช่าพื้นที่", [64]),
-    (r"ระบบปฏิบัติการ|\bos\b", [65, 66]),
+    (r"ระบบปฏิบัติการ|(?<![a-z0-9])os(?![a-z0-9])", [65, 66]),
     (r"แอนตี้ไวรัส|anti-?virus|ไวรัส", [70]),
     (r"e-?mail|อีเมล|spam|สแปม", [28]),
-    (r"โปรแกรม\S*สำนักงาน|office\s*(?:suite|software|365)|microsoft office|\bword\b|excel", [67, 68, 69]),
+    (r"โปรแกรม\S*สำนักงาน|office\s*(?:suite|software|365)|microsoft office|(?<![a-z0-9])word(?![a-z0-9])|excel", [67, 68, 69]),
     (r"multi\s*-?function|มัลติฟังก์ชั่?น", [48, 49, 50]),
-    (r"all\s*-?in\s*-?one|\baio\b|ออลอินวัน", [7, 8]),
+    (r"all\s*-?in\s*-?one|(?<![a-z0-9])aio(?![a-z0-9])|ออลอินวัน", [7, 8]),
     (r"แท็บเล็ต|แท็ปเล็ต|tablet|ipad", [14, 15]),
     (r"โน้?๊?ตบุ๊[กค]|โน๊ตบุ๊[กค]|notebook|laptop|แล็?ปท็อป|chromebook", [9, 10, 11, 12, 13]),
     (r"แม่ข่าย|server|เซิร์ฟเวอร์", [1, 2, 3]),
-    (r"\bnas\b", [16]),
-    (r"\bsan\b", [17]),
-    (r"\blog\b|ล็อก|log\s*file", [18, 19, 20, 21, 22, 23]),
+    (r"(?<![a-z0-9])nas(?![a-z0-9])", [16]),
+    (r"(?<![a-z0-9])san(?![a-z0-9])", [17]),
+    (r"(?<![a-z0-9])log(?![a-z0-9])|ล็อก|log\s*file", [18, 19, 20, 21, 22, 23]),
     (r"firewall|ไฟร์วอลล์|ngfw", [24, 25]),
-    (r"\bips\b|intrusion|บุกรุก", [26, 27]),
+    (r"(?<![a-z0-9])ips(?![a-z0-9])|intrusion|บุกรุก", [26, 27]),
     (r"rack|ตู้", [29, 30]),
-    (r"\bl3\b|layer\s*3", [34]),
+    (r"(?<![a-z0-9])l3(?![a-z0-9])|layer\s*3", [34]),
     (r"switch|สวิตช์|สวิทช์", [31, 32, 33, 34]),
-    (r"access\s*point|\bap\b|wi-?fi|ไวไฟ|ไร้สาย", [35, 36]),
+    (r"access\s*point|(?<![a-z0-9])ap(?![a-z0-9])|wi-?fi|ไวไฟ|ไร้สาย", [35, 36]),
     (r"router|เราเตอร์", [37]),
     (r"dot\s*-?matrix|ดอทเมทริกซ์|แคร่", [39, 40]),
-    (r"\b3d\b|3\s*มิติ", [51]),
+    (r"(?<![a-z0-9])3d(?![a-z0-9])|3\s*มิติ", [51]),
     (r"thermal|ความร้อน|บาร์โค้ด|barcode|label|ฉลาก", [52]),
     (r"ink\s*-?tank|อิงค์แทงค์|ฉีดหมึก", [41, 48]),
-    (r"เลเซอร์|laser|\bled\b|\ba3\b", [42, 43, 44, 45, 46, 47]),
+    (r"เลเซอร์|laser|(?<![a-z0-9])led(?![a-z0-9])|(?<![a-z0-9])a3(?![a-z0-9])", [42, 43, 44, 45, 46, 47]),
     (r"printer|ปริ้น|พริ้น|เครื่องพิมพ์", list(range(39, 53))),
     (r"สแกน|scanner", [53, 54, 55]),
     (r"smart\s*card|เครื่องอ่านบัตร|บัตรประชาชน", [56]),
-    (r"\bups\b|สำรองไฟ", [59, 60, 61, 62, 63]),
-    (r"คอมพิวเตอร์|คอม|\bpc\b|desktop", [4, 5, 6]),
+    (r"(?<![a-z0-9])ups(?![a-z0-9])|สำรองไฟ", [59, 60, 61, 62, 63]),
+    (r"คอมพิวเตอร์|คอม|(?<![a-z0-9])pc(?![a-z0-9])|desktop", [4, 5, 6]),
     (r"จอ|monitor", [57, 58]),
+    (r"windows", [65, 66]),
 ]
 
 # Words in the question -> text that must appear in the item name.
 USAGE = [
     (r"สำนักงาน|office|เอกสาร", "สำนักงาน"),
     (r"ประมวลผล|กราฟิก|ตัดต่อ|render|วิศว", "ประมวลผล"),
-    (r"\bai\b|ปัญญาประดิษฐ์", "ปัญญาประดิษฐ์"),
+    (r"(?<![a-z0-9])ai(?![a-z0-9])|ปัญญาประดิษฐ์", "ปัญญาประดิษฐ์"),
     (r"เว็บ|browser|chromebook|ออนไลน์", "เว็บเบราว์เซอร์"),
     (r"cloud|คลาวด์|เช่า|รายเดือน", "Cloud"),
     (r"appliance|อุปกรณ์จัดเก็บ", "อุปกรณ์จัดเก็บ"),
@@ -132,7 +186,27 @@ def _narrow(items: List[dict], keep) -> List[dict]:
     return kept or items
 
 
-def find_items(question: str) -> List[dict]:
+def _group(q: str) -> Optional[List[int]]:
+    for text in (PURPOSE.split(q)[0], q):
+        for pattern, numbers in GROUPS:
+            if re.search(pattern, text):
+                return numbers
+    return None
+
+
+def _budget(q: str) -> Optional[float]:
+    match = re.search(
+        r"งบ[^\d]{0,12}(\d[\d,]*(?:\.\d+)?)\s*(k|พัน|หมื่น|แสน|ล้าน)?", q
+    )
+    if not match:
+        return None
+    return float(match.group(1).replace(",", "")) * THAI_UNITS.get(
+        match.group(2) or "", 1
+    )
+
+
+def find_items(question: str, use_budget: bool = True) -> List[dict]:
+    """Matching items. [] when nothing matches or nothing fits the budget."""
     q = question.lower()
 
     explicit = re.search(r"ข้อ(?:ที่)?\s*(\d{1,2})\b|item\s*(\d{1,2})\b", q)
@@ -141,10 +215,7 @@ def find_items(question: str) -> List[dict]:
         if number in BY_NO:
             return [BY_NO[number]]
 
-    numbers = next(
-        (nums for pattern, nums in GROUPS if re.search(pattern, q)),
-        None,
-    )
+    numbers = _group(q)
     if numbers is None:
         return []
 
@@ -154,11 +225,11 @@ def find_items(question: str) -> List[dict]:
         if re.search(pattern, q):
             items = _narrow(items, lambda i, n=needle: n in f" {i['name']} ")
 
-    tier = re.search(r"(?:แบบที่|แบบ|type|tier|ict)\s*([1-3])\b", q)
+    tier = re.search(r"(?:แบบที่|แบบ|type|tier|ict)\s*([1-3])(?!\d)", q)
     if tier:
         items = _narrow(items, lambda i: f"แบบที่ {tier.group(1)}" in i["name"])
 
-    size = re.search(r"(\d+(?:\.\d+)?)\s*(kva|va|u\b|นิ้ว|ช่อง|หน้า)", q)
+    size = re.search(r"(\d+(?:\.\d+)?)\s*(kva|va|u(?![a-z])|นิ้ว|ช่อง|หน้า)", q)
     if size:
         token = (size.group(1) + size.group(2)).replace(" ", "")
         items = _narrow(
@@ -166,11 +237,9 @@ def find_items(question: str) -> List[dict]:
             lambda i: token in i["name"].lower().replace(" ", ""),
         )
 
-    budget = re.search(r"งบ[^\d]{0,12}([\d,]+(?:\.\d+)?)\s*(k|พัน|หมื่น|แสน|ล้าน)?", q)
-    if budget:
-        amount = float(budget.group(1).replace(",", ""))
-        amount *= THAI_UNITS.get(budget.group(2) or "", 1)
-        items = _narrow(items, lambda i: i["price"] <= amount)
+    budget = _budget(q)
+    if use_budget and budget is not None:
+        items = [i for i in items if i["price"] <= budget]
 
     return items
 
@@ -208,19 +277,19 @@ def _item_block(item: dict, catalog: pd.DataFrame) -> str:
     product_text = (
         "\n".join(products)
         if products
-        else "- ยังไม่มีสินค้าในระบบที่ยืนยันว่าเข้าเกณฑ์ข้อนี้ " + CONTACT
+        else "- ยังไม่มีสินค้าที่จับคู่กับข้อนี้ " + CONTACT
     )
     return (
         f"### ข้อ {item['item']}: {item['name']}\n"
         f"**ราคากลาง:** {_price(item)}\n\n"
         f"**คุณลักษณะพื้นฐาน (ขั้นต่ำ):**\n{specs}\n\n"
-        f"**สินค้า MON ที่ตรงเกณฑ์ข้อนี้:**\n{product_text}"
+        f"**สินค้า MON ที่น่าจะเข้าเกณฑ์ (รอฝ่ายขายยืนยันสเปค):**\n{product_text}"
     )
 
 
 def _item_line(item: dict) -> str:
     mapped = (PRODUCT_MAP["item"] == item["item"]).sum()
-    note = f" (มีสินค้า MON {mapped} รุ่น)" if mapped else ""
+    note = f" (มีสินค้า MON ที่น่าจะเข้าเกณฑ์ {mapped} รุ่น)" if mapped else ""
     return f"- ข้อ {item['item']}: {item['name']} ราคากลาง {_price(item)}{note}"
 
 
@@ -231,9 +300,9 @@ def _overview() -> str:
         "คอมพิวเตอร์/โน้ตบุ๊ก/แท็บเล็ต, Storage, ระบบจัดเก็บ Log, Firewall, IPS, "
         "e-Mail Security, Switch, Access Point, Router, เครื่องพิมพ์, สแกนเนอร์, "
         "จอ, UPS และซอฟต์แวร์\n\n"
-        "ถามได้เช่น \"โน้ตบุ๊กสำนักงานตามเกณฑ์ ICT68\", \"Log ICT แบบที่ 2\", "
-        "\"UPS 1.5 kVA ราคากลางเท่าไหร่\" หรือ \"ข้อ 24\"\n\n"
-        f"ข้อที่ MON มีสินค้ายืนยันว่าเข้าเกณฑ์: "
+        "ถามได้เช่น \"โน้ตบุ๊กสำนักงานตามเกณฑ์ ICT68\", \"ราคากลาง Log แบบที่ 2\", "
+        "\"UPS 1.5 kVA ราคากลางเท่าไหร่\" หรือ \"ราคากลางข้อ 24\"\n\n"
+        f"ข้อที่ MON มีสินค้าที่น่าจะเข้าเกณฑ์: "
         f"{', '.join(str(n) for n in mapped)}"
     )
 
@@ -258,7 +327,7 @@ def answer(
         items = items_for_product(product_title)
         if items:
             body = (
-                f"**{product_title}** ตรงกับเกณฑ์ "
+                f"**{product_title}** น่าจะเข้าเกณฑ์ (รอฝ่ายขายยืนยันสเปค) "
                 + ", ".join(f"ข้อ {i['item']}" for i in items)
                 + "\n\n"
                 + "\n\n".join(_item_block(i, catalog) for i in items)
@@ -272,7 +341,20 @@ def answer(
 
     items = find_items(question)
 
-    if not items:
+    budget = _budget(question.lower())
+    over_budget = (
+        find_items(question, use_budget=False)
+        if not items and budget is not None
+        else []
+    )
+
+    if over_budget:
+        cheapest = min(over_budget, key=lambda i: i["price"])
+        body = (
+            f"ไม่มีข้อเกณฑ์ที่ราคากลางไม่เกิน {budget:,.0f} บาท "
+            f"ราคาต่ำสุดในหมวดนี้คือ:\n{_item_line(cheapest)}"
+        )
+    elif not items:
         body = _overview()
     elif len(items) <= 2:
         body = "\n\n".join(_item_block(i, catalog) for i in items)
