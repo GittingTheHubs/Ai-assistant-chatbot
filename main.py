@@ -1,5 +1,6 @@
 import re
 import difflib
+import leads
 from typing import Optional, Tuple, List
 
 import pandas as pd
@@ -5307,12 +5308,48 @@ def generate_answer(
 # MAIN QUESTION PROCESSOR
 # ============================================================
 
+# ============================================================
+# MAIN QUESTION PROCESSOR
+# ============================================================
+
 def process_question(
     question: str,
     active_product: Optional[str],
     current_category: Optional[str],
     memory: List[dict],
     debug: bool,
+    lead_state: Optional[dict] = None,
+):
+    if lead_state is None:
+        lead_state = leads.new_lead_state()
+
+    answer, new_product, new_category, answer_type = _process_question_core(
+        question=question,
+        active_product=active_product,
+        current_category=current_category,
+        memory=memory,
+        debug=debug,
+        lead_state=lead_state,
+    )
+
+    if answer_type != "Lead Capture Engine":
+        answer = leads.maybe_append_lead_offer(
+            answer=answer,
+            question=question,
+            lead_state=lead_state,
+            active_product=new_product,
+        )
+
+    return answer, new_product, new_category, answer_type
+
+
+def _process_question_core(
+    question: str,
+    active_product: Optional[str],
+    current_category: Optional[str],
+    memory: List[dict],
+    debug: bool,
+    lead_state: Optional[dict] = None,
 ):
     """
     Central question-processing pipeline.
@@ -5336,6 +5373,22 @@ def process_question(
     _set_pending_recommendations([])
     _set_pending_comparison([])
 
+    if lead_state is None:
+        lead_state = leads.new_lead_state()
+
+    lead_reply = leads.handle_lead_turn(
+        question=question,
+        lead_state=lead_state,
+        memory=memory,
+        active_product=active_product,
+    )
+    if lead_reply:
+        return (
+            lead_reply,
+            active_product,
+            current_category,
+            "Lead Capture Engine",
+        )
     previous_titles = get_last_recommendations(memory)
 
     # ========================================================
@@ -5902,6 +5955,7 @@ if __name__ == "__main__":
 
     active_product = None
     current_category = None
+    lead_state = leads.new_lead_state()
 
     memory = []
 
@@ -6026,10 +6080,9 @@ if __name__ == "__main__":
         if question.lower() == "clear":
 
             memory.clear()
-
             active_product = None
-
             current_category = None
+            lead_state = leads.new_lead_state()
 
             print(
                 "\nConversation memory cleared."
@@ -6068,6 +6121,7 @@ if __name__ == "__main__":
                 current_category=current_category,
                 memory=memory,
                 debug=debug,
+                lead_state=lead_state,
             )
 
         except Exception as e:

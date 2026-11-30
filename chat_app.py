@@ -21,6 +21,7 @@ the same folder as this file before running.
 """
 
 import html
+import leads
 import re
 
 import streamlit as st
@@ -172,7 +173,8 @@ if "active_product" not in st.session_state:
     st.session_state.active_product = None
 if "current_category" not in st.session_state:
     st.session_state.current_category = None
-
+if "lead_state" not in st.session_state:
+    st.session_state.lead_state = leads.new_lead_state()
 
 # ============================================================
 # READABILITY / HTML RENDERING HELPER
@@ -306,6 +308,7 @@ with st.sidebar:
         st.session_state.memory = []
         st.session_state.active_product = None
         st.session_state.current_category = None
+        st.session_state.lead_state = leads.new_lead_state()
         st.rerun()
 
 
@@ -370,6 +373,7 @@ if question:
                 current_category=st.session_state.current_category,
                 memory=st.session_state.memory,
                 debug=debug,
+                lead_state=st.session_state.lead_state,
             )
         except Exception as e:
             answer = f"Sorry, something went wrong: {type(e).__name__}: {e}"
