@@ -221,6 +221,39 @@ def test_spec_data():
     check(not any("B1402" in r["Title"] for r, _ in good), "DDR4 notebook is not offered for item 9")
 
 
+def test_office():
+    section("ICT68 office suites (items 67-69)")
+
+    import ict68_specs as s
+
+    def one(title):
+        return bot.df[bot.df["Title"] == title].iloc[0]
+
+    def result(title, number):
+        return {c: ok for c, ok, _ in s.evaluate(one(title), ict68.BY_NO[number])}
+
+    home = "Microsoft Office Home & Business 2021"
+    check(set(result(home, 68).values()) == {True}, "Home & Business passes item 68")
+    check(result(home, 69)["price"] is False, "Home & Business is over the item 69 price")
+    check(result(home, 67)["admin"] is False, "a boxed key has no central administration")
+
+    e1 = result("Office 365 E1", 69)
+    check(e1["word"] is None and e1["sheet"] is None, "E1 page says no Office apps -> unknown")
+    e3 = result("Office 365 E3", 67)
+    check(e3["word"] is True and e3["price"] is None, "E3: named apps pass, rental price is not judged")
+    check(e3["admin"] is None, "E3 page only says Intune is missing -> unknown")
+    gws = result("Google Workspace Business Standard", 69)
+    check(gws["sheet"] is None, "a page without Sheets is unknown, not a pass")
+
+    good, _ = s.candidates(ict68.BY_NO[68], bot.df)
+    check(good[0][0]["Title"] == home, "item 68 offers Home & Business first")
+
+    answer, _ = ask("ราคากลางโปรแกรมสำนักงานแบบที่ 2")
+    check("### ข้อ 68" in answer and ict68.OFFICE_NOTE in answer, "item 68 shows the Open Source / Cloud note")
+    answer, _ = ask("ข้อ 70 ราคากลาง")
+    check(ict68.OFFICE_NOTE not in answer, "the note is only on office suites")
+
+
 def test_spec_answers():
     section("ICT68 spec answers")
 
@@ -293,7 +326,7 @@ def test_routing():
 
 if __name__ == "__main__":
 
-    for test in [test_data, test_intent, test_item_detection, test_answers, test_spec_readers, test_spec_data, test_spec_answers, test_routing]:
+    for test in [test_data, test_intent, test_item_detection, test_answers, test_spec_readers, test_spec_data, test_office, test_spec_answers, test_routing]:
         try:
             test()
         except Exception as exc:

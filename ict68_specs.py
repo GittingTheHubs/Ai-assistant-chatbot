@@ -34,11 +34,19 @@ KINDS = {
     "ups": ([59, 60, 61, 62], lambda r: re.search(r"\bups\b", r["Title"], re.I)),
     "client os": ([65], lambda r: re.search(r"^windows 1[01] pro", r["Title"], re.I)),
     "server os": ([66], lambda r: re.search(r"^windows server (?:standard|datacenter)", r["Title"], re.I)),
+    "office suite": ([67, 68, 69], lambda r: re.search(
+        r"^(?:microsoft 365 (?:f3|e\d|apps|business)|office 365 e\d|microsoft office|"
+        r"google workspace|zoho workplace|lark )", r["Title"], re.I)),
     "antivirus": ([70], lambda r: r["Product_Type"] == "Antivirus" and not re.search(
         "server|office 365|virtualization|managed|hybrid|hybird", r["Title"], re.I)),
 }
 
+# Rented per year: not comparable with a price per set.
+SUBSCRIPTION = re.compile(r"^(?:microsoft 365|office 365|google workspace|zoho workplace|lark )", re.I)
+
 LABELS = {
+    "word": "โปรแกรมเอกสาร", "sheet": "ตารางคำนวณ", "slide": "นำเสนอข้อมูล",
+    "mail": "อีเมล", "admin": "บริหารสิทธิ์จากส่วนกลาง",
     "price": "ราคาไม่เกินราคากลาง (รวม VAT)",
     "ram_type": "RAM DDR", "ram_gb": "RAM (GB)", "ssd_gb": "SSD (GB)",
     "cores": "CPU core", "threads": "CPU thread", "boost_ghz": "ความเร็วสูงสุด (GHz)",
@@ -121,6 +129,22 @@ def _stated(pattern):
     return lambda row: 1 if re.search(pattern, _text(row), re.I) else None
 
 
+def _program(pattern):
+    """A named program. Pages that say Office apps are excluded stay unknown."""
+    def read(row):
+        if re.search(r"ไม่รวมแอป Office", _text(row)):
+            return None
+        return 1 if re.search(pattern, row["Description"], re.I) else None
+    return read
+
+
+def admin(row):
+    # A boxed key for one PC has no central administration.
+    if "Product Key อยู่ภายในกล่อง" in _text(row):
+        return 0
+    return _stated(r"admin (?:console|center)|ศูนย์การจัดการ|บริหารสิทธิ์")(row)
+
+
 def _number(pattern):
     return lambda row: _one(_numbers(pattern, _text(row)))
 
@@ -128,6 +152,11 @@ def _number(pattern):
 READERS = {
     "ram_gb": ram_gb, "ram_type": ram_type, "ssd_gb": ssd_gb,
     "screen_in": screen_in, "res_w": res_w, "wifi_ax": wifi_ax,
+    "word": _program(r"(?<![a-z])(?:word|docs)(?![a-z])"),
+    "sheet": _program(r"(?<![a-z])(?:excel|sheets)(?![a-z])"),
+    "slide": _program(r"powerpoint|(?<![a-z])slides(?![a-z])"),
+    "mail": _stated(r"outlook|gmail|อีเมล|(?<![a-z])e-?mail"),
+    "admin": admin,
     "cores": _number(r"(\d{1,2})\s*cores?\b"),
     "threads": _number(r"(\d{1,2})\s*threads?\b|/(\d{1,2})T/"),
     "boost_ghz": _number(r"up to\s*(\d\.\d+)\s*GHz"),
@@ -161,11 +190,15 @@ def price_check(row, limit):
 
 def evaluate(row, item):
     """[(label, True/False/None, text)] for one product and one item dict."""
-    results = [("price", price_check(row, item["price"]), row["Price_Display"])]
+    if item["unit"] == "บาท/ชุด" and SUBSCRIPTION.search(row["Title"]):
+        results = [("price", None, row["Price_Display"])]
+    else:
+        results = [("price", price_check(row, item["price"]), row["Price_Display"])]
     for _, check in CHECKS[CHECKS["item"] == item["item"]].iterrows():
         value = READERS[check["check"]](row)
         ok = None if value is None else value >= check["min"]
-        shown = f"{value:g} (ต้อง ≥ {check['min']:g})" if value is not None else ""
+        # min 1 is a yes/no check
+        shown = f"{value:g} (ต้อง ≥ {check['min']:g})" if value is not None and check["min"] != 1 else ""
         results.append((check["check"], ok, shown))
     return results
 

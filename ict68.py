@@ -299,6 +299,15 @@ def _checked_products(item: dict, catalog: pd.DataFrame) -> List[str]:
     return lines
 
 
+# Note under item 69 of the criteria.
+OFFICE_NOTE = (
+    "**หมายเหตุของเกณฑ์:** ให้พิจารณาโปรแกรมทางเลือก Open Source หรือบริการบน Cloud ก่อน "
+    "หากจะจัดหาชุดโปรแกรมสำนักงานที่มีลิขสิทธิ์ ต้องระบุเหตุผลอันสมควรและเพียงพอ\n\n"
+    "ราคากลางเป็นราคาต่อชุด ส่วน Microsoft 365, Office 365, Google Workspace, Zoho และ Lark "
+    "เป็นการเช่าใช้ ระบบจึงไม่ตัดสินราคาของกลุ่มนี้"
+)
+
+
 def _item_block(item: dict, catalog: pd.DataFrame) -> str:
     specs = "\n".join(f"- {s.strip()}" for s in item["specs"].split(" | "))
     products = _products(item, catalog) + _checked_products(item, catalog)
@@ -312,6 +321,7 @@ def _item_block(item: dict, catalog: pd.DataFrame) -> str:
         f"**ราคากลาง:** {_price(item)}\n\n"
         f"**คุณลักษณะพื้นฐาน (ขั้นต่ำ):**\n{specs}\n\n"
         f"**สินค้า MON ที่เกี่ยวข้อง (รอฝ่ายขายยืนยันสเปค):**\n{product_text}"
+        + (f"\n\n{OFFICE_NOTE}" if item["item"] in (67, 68, 69) else "")
     )
 
 
