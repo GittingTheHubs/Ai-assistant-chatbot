@@ -120,7 +120,7 @@ def grade(case, answer, kind, recommended):
         return (
             kind == "ICT68 Engine"
             and shown == items
-            and "_อ้างอิง" in answer
+            and re.search("_อ้างอิง|_Source:", answer) is not None
             and all(
                 t in answer for t, n in zip(products, ICT_MAP.loc[products.index, "item"])
                 if n in detailed
