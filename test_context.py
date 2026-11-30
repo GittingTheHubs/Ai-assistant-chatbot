@@ -56,10 +56,10 @@ EXTRA = [
     (["Show me some desktops", "I only have 20k"], {"picks": DESKTOP, "max": 20000}),
     (["Recommend a laptop", "something for students"], {"picks": LAPTOP}),
     (["แนะนำโน้ตบุ๊ก", "เอายี่ห้อ Lenovo"], {"picks": "Lenovo"}),
-    # Known failure: the product matcher reads "enterprise" as Lark Enterprise.
     (["Recommend an antivirus", "and for enterprise?"], {"picks": ANTIVIRUS}),
     (["Recommend a laptop", "any other options?"], {"picks": LAPTOP}),
     (["แนะนำโน้ตบุ๊ก", "มีรุ่นอื่นอีกไหม"], {"picks": LAPTOP}),
+    (["แนะนำโน้ตบุ๊ก", "ขออีกตัว"], {"picks": LAPTOP}),
     (["Recommend a firewall", "now show me UPS"], {"picks": "Syndome"}),
     (["แนะนำ access point", "ตัวที่แพงที่สุด"], {"picks": AP}),
     (["Recommend a laptop", "with 16GB ram please"], {"picks": LAPTOP}),
@@ -80,8 +80,7 @@ FRESH = [
     (["Recommend a desktop", "is there an all-in-one?"], {"picks": "AIO|All-in-One"}),
 ]
 
-# Fourth round: 7/10 when written. Known failure: the last one, Thai
-# "ตัวแรก" does not pick from a shortlist.
+# Fourth round: 7/10 when written, fixed since.
 ROUND_4 = [
     (["Recommend a desktop", "anything except Dell?"], {"picks": "Lenovo|ThinkCentre|Think Centre|HP"}),
     (["แนะนำ access point", "ขอที่ไม่ใช่ Aruba"], {"picks": "Ruckus|Juniper"}),
@@ -93,7 +92,16 @@ ROUND_4 = [
     (["Recommend a firewall", "a more powerful one"], {"picks": "Forti|Sophos|WatchGuard|Sonic|Palo|Sangfor"}),
     (["แนะนำจอคอม", "ใหญ่กว่านี้มีไหม"], {"picks": MONITOR}),
     (["Recommend a laptop", "I don't want HP"], {"picks": "ExpertBook|Latitude|ThinkPad|ThinkBook|K14"}),
-    (["แนะนำโน้ตบุ๊ก", "ตัวแรกแรมเท่าไหร่"], {"product": "DELL Latitude 3520-SNS3520003"}),
+]
+
+# (turns, index in the first shortlist)
+ORDINALS = [
+    (["แนะนำโน้ตบุ๊ก", "ตัวแรกแรมเท่าไหร่"], 0),
+    (["Recommend me 3 laptops", "tell me about the second one"], 1),
+    (["แนะนำโน้ตบุ๊ก", "ตัวที่สองราคาเท่าไหร่"], 1),
+    (["Recommend me 3 laptops", "what about the third one?"], 2),
+    (["แนะนำโน้ตบุ๊ก", "ขอดูตัวสุดท้าย"], -1),
+    (["แนะนำโน้ตบุ๊ก", "ตัวแรกเป็นไง", "แล้วตัวที่สามล่ะ"], 2),
 ]
 
 # After a laptop shortlist these are new questions: no laptops.
@@ -150,6 +158,28 @@ if __name__ == "__main__":
             print(f"{'ok  ' if ok else 'FAIL'} {' -> '.join(turns)}" + ("" if ok else f"\n       got: {got}"))
         rates[name] = good / len(cases)
         print(f"{name} scenarios: {good} / {len(cases)} = {rates[name]:.0%}\n")
+
+    good = 0
+    for turns, position in ORDINALS:
+        try:
+            _, _, shown = run(turns[:1])
+            _, product, _ = run(turns)
+        except RuntimeError:
+            shown, product = [None], "fell to generic RAG"
+        ok = product == shown[position]
+        good += ok
+        print("ok  " if ok else "FAIL", " -> ".join(turns), "" if ok else f"\n       got: {product}")
+    rates["ordinals"] = good / len(ORDINALS)
+    print(f"ordinal scenarios: {good} / {len(ORDINALS)} = {rates['ordinals']:.0%}\n")
+
+    # "แรมเท่าไหร่" is a specification question, "ราคาเท่าไหร่" is not.
+    assert not bot.is_price_question("ตัวแรกแรมเท่าไหร่")
+    assert bot.is_price_question("โน้ตบุ๊กแรม 16 ราคาเท่าไหร่")
+    assert bot.is_price_question("ตัวนี้เท่าไหร่") and bot.is_price_question("how much is it?")
+
+    # Full names still resolve after the fuzzy matcher got stricter.
+    assert bot.resolve_product("Lark Enterprise", None) == "Lark Enterprise"
+    assert bot.resolve_product("for enterprise", None) is None
 
     stolen = []
     for question in UNRELATED:

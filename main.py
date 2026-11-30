@@ -521,6 +521,12 @@ def contains_cjk(text: str) -> bool:
 # QUESTION INTENT
 # ============================================================
 
+SPEC_WORDS = re.compile(
+    r"แรม|ซีพียู|ความจุ|การ์ดจอ|หน้าจอ|น้ำหนัก"
+    r"|(?<![a-z])(?:ram|cpu|ssd|storage|memory|weight)(?![a-z])"
+)
+
+
 def is_price_question(query: str) -> bool:
 
     phrases = [
@@ -542,6 +548,14 @@ def is_price_question(query: str) -> bool:
         "เท่าไร",
         "ค่าใช้จ่าย",
     ]
+
+    # "แรมเท่าไหร่" asks how much RAM, not how many baht.
+    if SPEC_WORDS.search(normalize_text(query)):
+        phrases = [
+            phrase
+            for phrase in phrases
+            if phrase not in ("เท่าไหร่", "เท่าไร", "how much")
+        ]
 
     return has_any_phrase(query, phrases)
 
@@ -1305,6 +1319,8 @@ def fuzzy_product_match(query: str) -> Optional[str]:
 
     if all(
         word in generic_words
+        or word in STOPWORDS
+        or word in USE_CASE_VOCAB
         for word in q.split()
     ):
         return None
@@ -3428,7 +3444,7 @@ AMBIGUOUS_USE_CASES = {"business", "office", "work", "enterprise", "security"}
 MORE_OPTIONS = [
     "other option", "other options", "more options", "another one",
     "other models", "anything else", "รุ่นอื่น", "ตัวอื่น", "แบบอื่น",
-    "ยี่ห้ออื่น",
+    "ยี่ห้ออื่น", "อีกตัว", "อีกรุ่น",
 ]
 
 # A wish the customer can add to a shortlist, and the words that would
@@ -4389,6 +4405,36 @@ def resolve_ordinal_reference(
         return titles[0]
 
     return None
+
+
+THIRD_REFERENCES = [
+    "the third one", "third one", "the third", "option c",
+    "number three",
+    "ตัวที่สาม", "อันที่สาม", "รุ่นที่สาม", "ตัวที่ 3", "ตัวที่3",
+]
+
+LAST_REFERENCES = ["the last one", "ตัวสุดท้าย", "อันสุดท้าย"]
+
+
+def resolve_shortlist_ordinal(
+    query: str,
+    titles: List[str],
+) -> Optional[str]:
+    """
+    "ตัวแรกแรมเท่าไหร่" -> the first product recommended.
+    """
+
+    # "อีกตัว" after a list asks for more, not for the second.
+    if not titles or has_phrase(query, "อีกตัว"):
+        return None
+
+    if has_any_phrase(query, THIRD_REFERENCES):
+        return titles[2] if len(titles) > 2 else None
+
+    if has_any_phrase(query, LAST_REFERENCES):
+        return titles[-1]
+
+    return resolve_ordinal_reference(query, titles)
 
 
 PRICE_FOLLOWUP_PHRASES = [
@@ -5796,6 +5842,20 @@ def process_question(
             question,
             comparison_titles,
         )
+
+    # The newest list wins: get_last_recommendations() is empty once a
+    # comparison came after the shortlist.
+    if not ordinal and not comparison_intent and not explicit_product:
+
+        ordinal = resolve_shortlist_ordinal(question, previous_titles)
+
+        if ordinal:
+            shortlist_followup = False
+            refinement = False
+            recommend_intent = False
+            browse_intent = False
+            comparison_titles = []
+            _set_pending_recommendations(previous_titles)
 
     if ordinal:
 
