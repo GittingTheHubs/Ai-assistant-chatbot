@@ -244,6 +244,11 @@ def find_items(question: str, use_budget: bool = True) -> List[dict]:
     return items
 
 
+def _mapped(catalog: pd.DataFrame) -> pd.DataFrame:
+    """The mapped products that are in the catalog."""
+    return PRODUCT_MAP[PRODUCT_MAP["title"].isin(catalog["Title"])]
+
+
 def items_for_product(title: str) -> List[dict]:
     rows = PRODUCT_MAP[PRODUCT_MAP["title"] == title]
     return [BY_NO[n] for n in rows["item"]]
@@ -259,11 +264,9 @@ def _price(item: dict) -> str:
 
 def _products(item: dict, catalog: pd.DataFrame) -> List[str]:
     lines = []
-    for _, mapped in PRODUCT_MAP[PRODUCT_MAP["item"] == item["item"]].iterrows():
-        row = catalog[catalog["Title"] == mapped["title"]]
-        if row.empty:
-            continue
-        row = row.iloc[0]
+    live = _mapped(catalog)
+    for _, mapped in live[live["item"] == item["item"]].iterrows():
+        row = catalog[catalog["Title"] == mapped["title"]].iloc[0]
         lines.append(
             f"- [{row['Title']}]({row['URL']}) ราคา {row['Price_Display']} "
             f"({mapped['basis']})"
@@ -287,14 +290,14 @@ def _item_block(item: dict, catalog: pd.DataFrame) -> str:
     )
 
 
-def _item_line(item: dict) -> str:
-    mapped = (PRODUCT_MAP["item"] == item["item"]).sum()
+def _item_line(item: dict, catalog: pd.DataFrame) -> str:
+    mapped = (_mapped(catalog)["item"] == item["item"]).sum()
     note = f" (มีสินค้า MON ที่น่าจะเข้าเกณฑ์ {mapped} รุ่น)" if mapped else ""
     return f"- ข้อ {item['item']}: {item['name']} ราคากลาง {_price(item)}{note}"
 
 
-def _overview() -> str:
-    mapped = sorted(set(PRODUCT_MAP["item"]))
+def _overview(catalog: pd.DataFrame) -> str:
+    mapped = sorted(set(_mapped(catalog)["item"]))
     return (
         f"**{SOURCE}** มีทั้งหมด {len(ITEMS)} รายการ ครอบคลุมเครื่องแม่ข่าย, "
         "คอมพิวเตอร์/โน้ตบุ๊ก/แท็บเล็ต, Storage, ระบบจัดเก็บ Log, Firewall, IPS, "
@@ -319,7 +322,7 @@ def answer(
     if not product_title:
         q = question.lower()
         product_title = next(
-            (t for t in PRODUCT_MAP["title"] if t.split(" - ")[0].lower() in q),
+            (t for t in _mapped(catalog)["title"] if t.split(" - ")[0].lower() in q),
             None,
         )
 
@@ -352,16 +355,16 @@ def answer(
         cheapest = min(over_budget, key=lambda i: i["price"])
         body = (
             f"ไม่มีข้อเกณฑ์ที่ราคากลางไม่เกิน {budget:,.0f} บาท "
-            f"ราคาต่ำสุดในหมวดนี้คือ:\n{_item_line(cheapest)}"
+            f"ราคาต่ำสุดในหมวดนี้คือ:\n{_item_line(cheapest, catalog)}"
         )
     elif not items:
-        body = _overview()
+        body = _overview(catalog)
     elif len(items) <= 2:
         body = "\n\n".join(_item_block(i, catalog) for i in items)
     else:
         body = (
             f"เกณฑ์ที่เกี่ยวข้องมี {len(items)} ข้อ:\n"
-            + "\n".join(_item_line(i) for i in items)
+            + "\n".join(_item_line(i, catalog) for i in items)
             + "\n\nระบุแบบที่ ขนาด การใช้งาน หรืองบประมาณ "
             "(เช่น \"แบบที่ 2\" หรือ \"งบ 20,000\") เพื่อดูสเปคขั้นต่ำเต็ม"
         )
