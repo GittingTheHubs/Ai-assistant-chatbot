@@ -24,3 +24,4 @@ jobs:
       - run: python test_recommend.py
       - run: python test_compare.py
       - run: python test_refresh.py
+      - run: python test_context.py
