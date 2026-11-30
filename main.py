@@ -19,8 +19,8 @@ MODEL = "qwen2.5:7b"
 
 NUM_CTX = 16384
 NUM_PREDICT = 700
-# 0 + fixed seed: the same question gets the same answer
-# (charter KPI: same top product in >= 90% of 5 repeats).
+# 0 + fixed seed: fewer differences between repeats. Not a guarantee:
+# the wording can still change when Ollama reuses its prompt cache.
 TEMPERATURE = 0.0
 SEED = 42
 
@@ -5437,11 +5437,27 @@ def process_question(
     # by the LLM, so prices and minimum specs stay exact.
     # ========================================================
 
-    if ict68.is_ict68_query(question):
+    ict68_question = ict68.with_context(question, memory)
+
+    # Two named products: the customer wants a comparison.
+    if ict68_question and not (
+        is_comparison_question(question)
+        and len(find_product_mentions(question)) >= 2
+    ):
+
+        ict68_product = explicit_product
+
+        # "เข้าเกณฑ์ ict68 ไหม" after talking about one product.
+        if (
+            not ict68_product
+            and ict68.PRODUCT_CHECK.search(question.lower())
+            and not ict68.find_items(question)
+        ):
+            ict68_product = active_product
 
         return (
-            ict68.answer(question, df, explicit_product),
-            explicit_product,
+            ict68.answer(ict68_question, df, ict68_product),
+            ict68_product or active_product,
             current_category,
             "ICT68 Engine",
         )

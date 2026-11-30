@@ -22,6 +22,7 @@ the same folder as this file before running.
 
 import html
 import re
+import traceback
 
 import streamlit as st
 
@@ -371,8 +372,13 @@ if question:
                 memory=st.session_state.memory,
                 debug=debug,
             )
-        except Exception as e:
-            answer = f"Sorry, something went wrong: {type(e).__name__}: {e}"
+        except Exception:
+            # Customers must not see internals; the traceback goes to the log.
+            traceback.print_exc()
+            answer = (
+                "ขออภัย ระบบขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง / "
+                "Sorry, something went wrong. Please try again."
+            )
             answer_type = "Error"
 
     render_bubble("assistant", answer, answer_type)
