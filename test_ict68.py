@@ -254,6 +254,77 @@ def test_office():
     check(ict68.OFFICE_NOTE not in answer, "the note is only on office suites")
 
 
+def test_english():
+    section("ICT68 in English")
+
+    numbers = lambda text: sorted(re.findall(r"\d+(?:\.\d+)?", text.replace(",", "")))
+    check(set(ict68.BY_NO_EN) == set(ict68.BY_NO), "all 70 items are translated")
+    for n, item in ict68.BY_NO.items():
+        en = ict68.BY_NO_EN[n]
+        check(len(en["specs"].split(" | ")) == len(item["specs"].split(" | ")), f"item {n}: same number of lines")
+        for th_line, en_line in zip(item["specs"].split(" | "), en["specs"].split(" | ")):
+            if numbers(th_line) != numbers(en_line):
+                check(False, f"item {n}: numbers differ: {th_line!r} / {en_line!r}")
+        if numbers(item["name"]) != numbers(en["name"]):
+            check(False, f"item {n}: numbers differ in the name")
+
+    import ict68_specs as s
+    check(set(s.LABELS_EN) == set(s.LABELS), "every check has an English label")
+
+    # Only product titles and the Thai standard's name may stay Thai.
+    titles = sorted(bot.df["Title"], key=len, reverse=True)
+    for n in ict68.BY_NO:
+        text = ict68.answer(f"ict68 item {n}", bot.df)
+        text = re.sub(r"\]\([^)]*\)", "]", text).replace("มศอ.", "")
+        for title in titles:
+            text = text.replace(title, "")
+        left = re.findall(r"[ก-๙]+", text)
+        if left or f"### Item {n}:" not in text or "_Source:" not in text:
+            check(False, f"item {n} in English: {left[:3]}")
+
+    cases = {
+        "What are the ICT68 specs for an office all in one PC?": [7],
+        "ICT68 office notebook": [9],
+        "ICT68 log type 2": [19, 22],
+        "ICT68 UPS 1.5 kVA": [60],
+        "ICT68 item 24": [24],
+        "reference price of a 24 port L3 switch": [34],
+        "ICT68 operating system for server": [66],
+        "government laptop for AI": [11],
+        "ICT68 monitor 27 inch": [58],
+        "ICT68 laptop budget 18,000": [12],
+        "ICT68 black and white network laser printer type 2": [44],
+    }
+    for q, expected in cases.items():
+        answer, kind = ask(q)
+        shown = [int(x) for x in re.findall(r"### Item (\d+):", answer)]
+        check(kind == "ICT68 Engine" and shown == expected, f"{q!r} -> {expected} (got {kind} {shown})")
+
+    overview, _ = ask("What is ICT68?")
+    examples = re.findall(r'"([^"]+)"', overview)
+    check(len(examples) == 4, "English overview shows 4 examples")
+    for q in examples:
+        answer, kind = ask(q)
+        check(kind == "ICT68 Engine" and "### Item" in answer, f"example works: {q}")
+
+    s = Session()
+    s.ask("ICT68 firewall")
+    answer, _ = s.ask("type 2")
+    check("### Item 25" in answer and "### Item 24" not in answer, "firewall -> type 2")
+    s = Session()
+    s.ask("ICT68 laptop")
+    answer, _ = s.ask("budget 5,000")
+    check("No item has a reference price" in answer and "17,000 THB" in answer, "budget too low, in English")
+    answer, _ = s.ask("item 24")
+    check("### Item 24" in answer, "explicit item as a follow-up")
+    s = Session("SRAN NG50 - Log ICT 1")
+    answer, _ = s.ask("does it meet ICT68?")
+    check("item 21" in answer, "active product, in English")
+
+    answer, _ = ask("โน้ตบุ๊กสำนักงานตามเกณฑ์ ICT68")
+    check("### ข้อ 9" in answer and "_อ้างอิง" in answer, "Thai questions stay Thai")
+
+
 def test_spec_answers():
     section("ICT68 spec answers")
 
@@ -326,7 +397,7 @@ def test_routing():
 
 if __name__ == "__main__":
 
-    for test in [test_data, test_intent, test_item_detection, test_answers, test_spec_readers, test_spec_data, test_office, test_spec_answers, test_routing]:
+    for test in [test_data, test_intent, test_item_detection, test_answers, test_spec_readers, test_spec_data, test_office, test_english, test_spec_answers, test_routing]:
         try:
             test()
         except Exception as exc:

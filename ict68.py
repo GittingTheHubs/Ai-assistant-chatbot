@@ -10,6 +10,7 @@ built in Python from two CSV files, so the LLM cannot invent a price
 or a spec.
 
     data/ict68/ict68_items.csv        70 items: price + minimum specs
+    data/ict68/ict68_items_en.csv     our English translation of the same
     data/ict68/ict68_checks.csv       minimums ict68_specs.py can check
     data/ict68/ict68_product_map.csv  item -> MON product title,
                                       likely matches, not yet
@@ -31,15 +32,37 @@ import ict68_specs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ITEMS_CSV = os.path.join(HERE, "data", "ict68", "ict68_items.csv")
+ITEMS_EN_CSV = os.path.join(HERE, "data", "ict68", "ict68_items_en.csv")
 MAP_CSV = os.path.join(HERE, "data", "ict68", "ict68_product_map.csv")
 
 ITEMS = pd.read_csv(ITEMS_CSV, encoding="utf-8").to_dict("records")
 BY_NO = {item["item"]: item for item in ITEMS}
+BY_NO_EN = {
+    item["item"]: item
+    for item in pd.read_csv(ITEMS_EN_CSV, encoding="utf-8").to_dict("records")
+}
 PRODUCT_MAP = pd.read_csv(MAP_CSV, encoding="utf-8")
 
 SOURCE = (
     "เกณฑ์ราคากลางและคุณลักษณะพื้นฐานการจัดหาอุปกรณ์และระบบคอมพิวเตอร์ "
     "ฉบับเดือนธันวาคม 2568 (กระทรวงดิจิทัลเพื่อเศรษฐกิจและสังคม)"
+)
+
+SOURCE_EN = (
+    "Reference Prices and Basic Specifications for Computer Equipment and Systems, "
+    "December 2568 (2025) edition, Ministry of Digital Economy and Society"
+)
+
+DISCLAIMER_EN = (
+    f"_Source: {SOURCE_EN}, announced 1 Dec 2568. Reference prices include 7% VAT, delivery, "
+    "installation and at least 1 year of warranty. Specifications are shortened minimums in an "
+    "unofficial translation: the Thai document prevails. Check the original and our sales "
+    "team before using them in a TOR._"
+)
+
+CONTACT_EN = (
+    "Contact our sales team for a matching product: Line @monsteronline, "
+    "Tel 02-026-6664, sales@mon.co.th"
 )
 
 DISCLAIMER = (
@@ -65,19 +88,26 @@ INTENT = re.compile(
     r"|(?<![a-z])tor(?![a-z])|กระทรวงดิจิทัล|กระทรวง\s*de(?![a-z])"
     r"|(?:spec|สเปค|สเปก|เกณฑ์|ตาม|เข้า)\s*ict|ict\s*แบบ"
     r"|government\s+(?:price|spec|procurement)"
+    r"|(?:reference|median)\s+price"
 )
 
 # Only a criteria question when it also names equipment:
 # "มีส่วนลดสำหรับหน่วยงานรัฐไหม" is not one.
-GOVERNMENT = re.compile(r"ราชการ|ภาครัฐ|หน่วยงานรัฐ")
+GOVERNMENT = re.compile(
+    r"ราชการ|ภาครัฐ|หน่วยงานรัฐ|(?<![a-z])government(?![a-z])|public sector"
+)
 
 # "ข้อ 24", "แบบที่ 2", "งบ 20,000", "1.5 kVA": narrows the last answer.
 REFINEMENT = re.compile(
     r"ข้อ(?:ที่)?\s*\d|แบบ(?:ที่)?\s*\d|งบ[^\d]{0,12}\d"
-    r"|\d\s*(?:kva|va|u|นิ้ว|ช่อง|หน้า)(?![a-z])"
+    r"|\d\s*(?:kva|va|u|นิ้ว|ช่อง|หน้า|inch|ports?)(?![a-z])"
+    r"|(?<![a-z])(?:item|type|tier)\s*\d|(?<![a-z])(?:budget|under|below)[^\d]{0,12}\d"
 )
 
-PRODUCT_CHECK = re.compile(r"(?:เข้า|ตรง|ผ่าน|ตาม)\s*(?:เกณฑ์|สเปค|สเปก|ict)")
+PRODUCT_CHECK = re.compile(
+    r"(?:เข้า|ตรง|ผ่าน|ตาม)\s*(?:เกณฑ์|สเปค|สเปก|ict)"
+    r"|(?<![a-z])(?:meet|meets|pass|passes|comply|complies|compliant|qualify|qualifies)(?![a-z])"
+)
 
 
 def is_ict68_query(question: str) -> bool:
@@ -103,9 +133,10 @@ def with_context(question: str, memory: List[dict]) -> Optional[str]:
         return None
 
     parts = [question]
-    explicit = re.search(r"ข้อ(?:ที่)?\s*\d", q)
+    explicit = re.search(r"ข้อ(?:ที่)?\s*\d|(?<![a-z])item\s*\d", q)
     for turn in reversed(memory or []):
-        if DISCLAIMER not in turn.get("assistant", ""):
+        previous = turn.get("assistant", "")
+        if DISCLAIMER not in previous and DISCLAIMER_EN not in previous:
             return None
         # Newest text first, so its tier, size and budget win.
         parts.append(turn["user"])
@@ -133,7 +164,7 @@ GROUPS = [
     (r"จอ\s*(?:แสดง)?(?:ภาพ)?\s*(?:คอม|pc)", [57, 58]),
     (r"load\s*balanc|กระจายการทำงาน", [38]),
     (r"co-?location|เช่าพื้นที่", [64]),
-    (r"ระบบปฏิบัติการ|(?<![a-z0-9])os(?![a-z0-9])", [65, 66]),
+    (r"ระบบปฏิบัติการ|operating\s*system|(?<![a-z0-9])os(?![a-z0-9])", [65, 66]),
     (r"แอนตี้ไวรัส|anti-?virus|ไวรัส", [70]),
     (r"e-?mail|อีเมล|spam|สแปม", [28]),
     (r"โปรแกรม\S*สำนักงาน|office\s*(?:suite|software|365)|microsoft office|(?<![a-z0-9])word(?![a-z0-9])|excel", [67, 68, 69]),
@@ -147,7 +178,7 @@ GROUPS = [
     (r"(?<![a-z0-9])log(?![a-z0-9])|ล็อก|log\s*file", [18, 19, 20, 21, 22, 23]),
     (r"firewall|ไฟร์วอลล์|ngfw", [24, 25]),
     (r"(?<![a-z0-9])ips(?![a-z0-9])|intrusion|บุกรุก", [26, 27]),
-    (r"rack|ตู้", [29, 30]),
+    (r"rack|cabinet|ตู้", [29, 30]),
     (r"(?<![a-z0-9])l3(?![a-z0-9])|layer\s*3", [34]),
     (r"switch|สวิตช์|สวิทช์", [31, 32, 33, 34]),
     (r"access\s*point|(?<![a-z0-9])ap(?![a-z0-9])|wi-?fi|ไวไฟ|ไร้สาย", [35, 36]),
@@ -161,7 +192,7 @@ GROUPS = [
     (r"สแกน|scanner", [53, 54, 55]),
     (r"smart\s*card|เครื่องอ่านบัตร|บัตรประชาชน", [56]),
     (r"(?<![a-z0-9])ups(?![a-z0-9])|สำรองไฟ", [59, 60, 61, 62, 63]),
-    (r"คอมพิวเตอร์|คอม|(?<![a-z0-9])pc(?![a-z0-9])|desktop", [4, 5, 6]),
+    (r"คอมพิวเตอร์|คอม|computer|(?<![a-z0-9])pc(?![a-z0-9])|desktop", [4, 5, 6]),
     (r"จอ|monitor", [57, 58]),
     (r"windows", [65, 66]),
 ]
@@ -169,14 +200,14 @@ GROUPS = [
 # Words in the question -> text that must appear in the item name.
 USAGE = [
     (r"สำนักงาน|office|เอกสาร", "สำนักงาน"),
-    (r"ประมวลผล|กราฟิก|ตัดต่อ|render|วิศว", "ประมวลผล"),
+    (r"ประมวลผล|กราฟิก|ตัดต่อ|render|วิศว|processing|graphics|engineering", "ประมวลผล"),
     (r"(?<![a-z0-9])ai(?![a-z0-9])|ปัญญาประดิษฐ์", "ปัญญาประดิษฐ์"),
     (r"เว็บ|browser|chromebook|ออนไลน์", "เว็บเบราว์เซอร์"),
     (r"cloud|คลาวด์|เช่า|รายเดือน", "Cloud"),
     (r"appliance|อุปกรณ์จัดเก็บ", "อุปกรณ์จัดเก็บ"),
     # Thai tone marks are not \w, so "สี่" (four) would pass \bสี\b.
     (r"สี(?![ก-๙])|colou?r", " สี "),
-    (r"ขาวดำ|mono", "ขาวดำ"),
+    (r"ขาวดำ|mono|black and white", "ขาวดำ"),
     (r"แม่ข่าย|server", "แม่ข่าย"),
 ]
 
@@ -199,7 +230,7 @@ def _group(q: str) -> Optional[List[int]]:
 
 def _budget(q: str) -> Optional[float]:
     match = re.search(
-        r"งบ[^\d]{0,12}(\d[\d,]*(?:\.\d+)?)\s*(k|พัน|หมื่น|แสน|ล้าน)?", q
+        r"(?:งบ|(?<![a-z])(?:budget|under|below))[^\d]{0,12}(\d[\d,]*(?:\.\d+)?)\s*(k|พัน|หมื่น|แสน|ล้าน)?", q
     )
     if not match:
         return None
@@ -232,9 +263,10 @@ def find_items(question: str, use_budget: bool = True) -> List[dict]:
     if tier:
         items = _narrow(items, lambda i: f"แบบที่ {tier.group(1)}" in i["name"])
 
-    size = re.search(r"(\d+(?:\.\d+)?)\s*(kva|va|u(?![a-z])|นิ้ว|ช่อง|หน้า)", q)
+    size = re.search(r"(\d+(?:\.\d+)?)[\s-]*(kva|va|u(?![a-z])|นิ้ว|ช่อง|หน้า|inch|ports?)", q)
     if size:
-        token = (size.group(1) + size.group(2)).replace(" ", "")
+        unit = {"inch": "นิ้ว", "port": "ช่อง", "ports": "ช่อง"}.get(size.group(2), size.group(2))
+        token = size.group(1) + unit
         items = _narrow(
             items,
             lambda i: token in i["name"].lower().replace(" ", ""),
@@ -261,40 +293,60 @@ def items_for_product(title: str) -> List[dict]:
 # FORMATTING
 # ============================================================
 
-def _price(item: dict) -> str:
-    return f"{item['price']:,} {item['unit']}"
+def is_english(question: str) -> bool:
+    return not re.search(r"[ก-๙]", question)
 
 
-def _products(item: dict, catalog: pd.DataFrame) -> List[str]:
+UNITS_EN = {
+    "บาท": "THB",
+    "บาท/เดือน": "THB/month",
+    "บาท/ชุด": "THB/set",
+    "บาท/ปี/เครื่อง": "THB/year/device",
+}
+
+
+def _price(item: dict, en: bool = False) -> str:
+    return f"{item['price']:,} {UNITS_EN[item['unit']] if en else item['unit']}"
+
+
+def _name(item: dict, en: bool) -> str:
+    return BY_NO_EN[item["item"]]["name"] if en else item["name"]
+
+
+def _link(row, en: bool) -> str:
+    shown = row["Price_Display"]
+    if en:
+        shown = shown.split(" / ")[-1]
+    return f"[{row['Title']}]({row['URL']}) {'price' if en else 'ราคา'} {shown}"
+
+
+def _products(item: dict, catalog: pd.DataFrame, en: bool) -> List[str]:
     lines = []
     live = _mapped(catalog)
     for _, mapped in live[live["item"] == item["item"]].iterrows():
         row = catalog[catalog["Title"] == mapped["title"]].iloc[0]
-        lines.append(
-            f"- [{row['Title']}]({row['URL']}) ราคา {row['Price_Display']} "
-            f"({mapped['basis']})"
-        )
+        lines.append(f"- {_link(row, en)} ({mapped['basis_en' if en else 'basis']})")
     return lines
 
 
-def _link(row) -> str:
-    return f"[{row['Title']}]({row['URL']}) ราคา {row['Price_Display']}"
-
-
-def _checked_products(item: dict, catalog: pd.DataFrame) -> List[str]:
+def _checked_products(item: dict, catalog: pd.DataFrame, en: bool) -> List[str]:
     """Up to three products whose page shows nothing below the minimum."""
     mapped = set(_mapped(catalog)[_mapped(catalog)["item"] == item["item"]]["title"])
     good, near = ict68_specs.candidates(item, catalog)
     lines = [
-        f"- {_link(row)} ({ict68_specs.describe(results)})"
+        f"- {_link(row, en)} ({ict68_specs.describe(results, en)})"
         for row, results in good
         if row["Title"] not in mapped
     ][:3]
     if not lines and not mapped and near:
         row, results = near
         lines.append(
-            "- ยังไม่พบสินค้าบนเว็บที่ผ่านข้อนี้ ใกล้ที่สุดคือ "
-            f"{_link(row)} ({ict68_specs.describe(results)})"
+            (
+                "- No product on the website passes this item. The nearest is "
+                if en
+                else "- ยังไม่พบสินค้าบนเว็บที่ผ่านข้อนี้ ใกล้ที่สุดคือ "
+            )
+            + f"{_link(row, en)} ({ict68_specs.describe(results, en)})"
         )
     return lines
 
@@ -306,33 +358,58 @@ OFFICE_NOTE = (
     "ราคากลางเป็นราคาต่อชุด ส่วน Microsoft 365, Office 365, Google Workspace, Zoho และ Lark "
     "เป็นการเช่าใช้ ระบบจึงไม่ตัดสินราคาของกลุ่มนี้"
 )
+OFFICE_NOTE_EN = (
+    "**Note in the criteria:** consider alternative, Open Source or Cloud programs first. "
+    "Buying a licensed office suite needs a reasonable and sufficient justification.\n\n"
+    "The reference price is per set. Microsoft 365, Office 365, Google Workspace, Zoho and "
+    "Lark are subscriptions, so their price is not judged."
+)
 
 
-def _item_block(item: dict, catalog: pd.DataFrame) -> str:
-    specs = "\n".join(f"- {s.strip()}" for s in item["specs"].split(" | "))
-    products = _products(item, catalog) + _checked_products(item, catalog)
-    product_text = (
-        "\n".join(products)
-        if products
-        else "- ยังไม่มีสินค้าบนเว็บที่จับคู่กับข้อนี้ " + CONTACT
-    )
+def _item_block(item: dict, catalog: pd.DataFrame, en: bool) -> str:
+    source = BY_NO_EN[item["item"]] if en else item
+    specs = "\n".join(f"- {s.strip()}" for s in source["specs"].split(" | "))
+    products = _products(item, catalog, en) + _checked_products(item, catalog, en)
+    office = item["item"] in (67, 68, 69)
+    if en:
+        return (
+            f"### Item {item['item']}: {_name(item, en)}\n"
+            f"**Reference price:** {_price(item, en)}\n\n"
+            f"**Minimum specification:**\n{specs}\n\n"
+            "**Related MON products (specs to be confirmed by sales):**\n"
+            + ("\n".join(products) or f"- No product on the website matches this item yet. {CONTACT_EN}")
+            + (f"\n\n{OFFICE_NOTE_EN}" if office else "")
+        )
     return (
         f"### ข้อ {item['item']}: {item['name']}\n"
         f"**ราคากลาง:** {_price(item)}\n\n"
         f"**คุณลักษณะพื้นฐาน (ขั้นต่ำ):**\n{specs}\n\n"
-        f"**สินค้า MON ที่เกี่ยวข้อง (รอฝ่ายขายยืนยันสเปค):**\n{product_text}"
-        + (f"\n\n{OFFICE_NOTE}" if item["item"] in (67, 68, 69) else "")
+        "**สินค้า MON ที่เกี่ยวข้อง (รอฝ่ายขายยืนยันสเปค):**\n"
+        + ("\n".join(products) or "- ยังไม่มีสินค้าบนเว็บที่จับคู่กับข้อนี้ " + CONTACT)
+        + (f"\n\n{OFFICE_NOTE}" if office else "")
     )
 
 
-def _item_line(item: dict, catalog: pd.DataFrame) -> str:
+def _item_line(item: dict, catalog: pd.DataFrame, en: bool) -> str:
     mapped = (_mapped(catalog)["item"] == item["item"]).sum()
+    if en:
+        note = f" ({mapped} likely MON products)" if mapped else ""
+        return f"- Item {item['item']}: {_name(item, en)}, reference price {_price(item, en)}{note}"
     note = f" (มีสินค้า MON ที่น่าจะเข้าเกณฑ์ {mapped} รุ่น)" if mapped else ""
     return f"- ข้อ {item['item']}: {item['name']} ราคากลาง {_price(item)}{note}"
 
 
-def _overview(catalog: pd.DataFrame) -> str:
-    mapped = sorted(set(_mapped(catalog)["item"]))
+def _overview(catalog: pd.DataFrame, en: bool) -> str:
+    mapped = ", ".join(str(n) for n in sorted(set(_mapped(catalog)["item"])))
+    if en:
+        return (
+            f"**{SOURCE_EN}** has {len(ITEMS)} items: servers, computers, notebooks, tablets, "
+            "storage, log systems, firewall, IPS, e-mail security, switches, access points, "
+            "routers, printers, scanners, monitors, UPS and software.\n\n"
+            "You can ask: \"ICT68 office notebook\", \"ICT68 log type 2\", "
+            "\"ICT68 UPS 1.5 kVA\" or \"ICT68 item 24\"\n\n"
+            f"Items with likely MON products: {mapped}"
+        )
     return (
         f"**{SOURCE}** มีทั้งหมด {len(ITEMS)} รายการ ครอบคลุมเครื่องแม่ข่าย, "
         "คอมพิวเตอร์/โน้ตบุ๊ก/แท็บเล็ต, Storage, ระบบจัดเก็บ Log, Firewall, IPS, "
@@ -340,18 +417,19 @@ def _overview(catalog: pd.DataFrame) -> str:
         "จอ, UPS และซอฟต์แวร์\n\n"
         "ถามได้เช่น \"โน้ตบุ๊กสำนักงานตามเกณฑ์ ICT68\", \"ราคากลาง Log แบบที่ 2\", "
         "\"UPS 1.5 kVA ราคากลางเท่าไหร่\" หรือ \"ราคากลางข้อ 24\"\n\n"
-        f"ข้อที่ MON มีสินค้าที่น่าจะเข้าเกณฑ์: "
-        f"{', '.join(str(n) for n in mapped)}"
+        f"ข้อที่ MON มีสินค้าที่น่าจะเข้าเกณฑ์: {mapped}"
     )
 
 
-def _check_product(title: str, catalog: pd.DataFrame) -> str:
+def _check_product(title: str, catalog: pd.DataFrame, en: bool) -> str:
     """Check one product against every item it could be bought under."""
     rows = catalog[catalog["Title"] == title]
     kind = None if rows.empty else ict68_specs.kind_of(rows.iloc[0])
     if kind is None:
         return (
-            f"ยังไม่มีข้อมูลยืนยันว่า **{title}** เข้าเกณฑ์ข้อใด"
+            f"We cannot confirm which item of the Dec 2568 edition **{title}** falls under. {CONTACT_EN}"
+            if en
+            else f"ยังไม่มีข้อมูลยืนยันว่า **{title}** เข้าเกณฑ์ข้อใด"
             f"ในฉบับ ธ.ค. 2568 {CONTACT}"
         )
     row = rows.iloc[0]
@@ -360,14 +438,21 @@ def _check_product(title: str, catalog: pd.DataFrame) -> str:
         item = BY_NO[number]
         results = ict68_specs.evaluate(row, item)
         failed = any(ok is False for _, ok, _ in results)
-        lines.append(
-            f"- ข้อ {number}: {item['name']} ราคากลาง {_price(item)} "
-            f"**{'ไม่ผ่าน' if failed else 'ยังยืนยันไม่ได้ครบ'}** ({ict68_specs.describe(results)})"
-        )
+        if en:
+            verdict = "fails" if failed else "not fully confirmed"
+            head = f"- Item {number}: {_name(item, en)}, reference price {_price(item, en)}"
+        else:
+            verdict = "ไม่ผ่าน" if failed else "ยังยืนยันไม่ได้ครบ"
+            head = f"- ข้อ {number}: {item['name']} ราคากลาง {_price(item)}"
+        lines.append(f"{head} **{verdict}** ({ict68_specs.describe(results, en)})")
     return (
-        f"ตรวจ {_link(row)} จากข้อมูลบนเว็บเทียบกับเกณฑ์:\n"
+        (
+            f"Website data of {_link(row, en)} against the criteria:\n"
+            if en
+            else f"ตรวจ {_link(row, en)} จากข้อมูลบนเว็บเทียบกับเกณฑ์:\n"
+        )
         + "\n".join(lines)
-        + f"\n\n{CONTACT}"
+        + f"\n\n{CONTACT_EN if en else CONTACT}"
     )
 
 
@@ -375,15 +460,20 @@ CHECK_NOTE = (
     "_ผลตรวจอ่านจากหน้าสินค้าเท่าที่ระบุไว้ ไม่ครบทุกบรรทัดของเกณฑ์ "
     "\"ไม่ยืนยัน\" คือหน้าเว็บไม่บอก และนับราคาว่าผ่านเมื่อบวก VAT 7% แล้วยังไม่เกิน_"
 )
+CHECK_NOTE_EN = (
+    "_The check reads what the product page states and does not cover every line of the "
+    "criteria. \"Not stated\" means the page does not say. A price passes only if it stays "
+    "within the limit after adding 7% VAT._"
+)
 
 
-def _finish(body: str) -> str:
+def _finish(body: str, en: bool) -> str:
     """Every answer carries a link and the disclaimer."""
-    if "ข้อที่ระบบตรวจได้" in body:
-        body += f"\n\n{CHECK_NOTE}"
+    if ict68_specs.CHECKED[en] in body:
+        body += f"\n\n{CHECK_NOTE_EN if en else CHECK_NOTE}"
     if "https://mon.co.th" not in body:
-        body += "\n\nดูสินค้าทั้งหมด: https://mon.co.th"
-    return f"{body}\n\n{DISCLAIMER}"
+        body += "\n\n" + ("All products" if en else "ดูสินค้าทั้งหมด") + ": https://mon.co.th"
+    return f"{body}\n\n{DISCLAIMER_EN if en else DISCLAIMER}"
 
 
 def answer(
@@ -392,6 +482,8 @@ def answer(
     product_title: Optional[str] = None,
 ) -> str:
     """Build the full ICT68 answer. Always ends with the disclaimer."""
+
+    en = is_english(question)
 
     # main.resolve_product misses short model names ("SRAN NG100"),
     # so also look for the model part of every mapped title.
@@ -406,14 +498,19 @@ def answer(
         items = items_for_product(product_title)
         if items:
             body = (
-                f"**{product_title}** น่าจะเข้าเกณฑ์ (รอฝ่ายขายยืนยันสเปค) "
-                + ", ".join(f"ข้อ {i['item']}" for i in items)
+                (
+                    f"**{product_title}** likely falls under (specs to be confirmed by sales): "
+                    + ", ".join(f"item {i['item']}" for i in items)
+                    if en
+                    else f"**{product_title}** น่าจะเข้าเกณฑ์ (รอฝ่ายขายยืนยันสเปค) "
+                    + ", ".join(f"ข้อ {i['item']}" for i in items)
+                )
                 + "\n\n"
-                + "\n\n".join(_item_block(i, catalog) for i in items)
+                + "\n\n".join(_item_block(i, catalog, en) for i in items)
             )
         else:
-            body = _check_product(product_title, catalog)
-        return _finish(body)
+            body = _check_product(product_title, catalog, en)
+        return _finish(body, en)
 
     items = find_items(question)
 
@@ -427,19 +524,25 @@ def answer(
     if over_budget:
         cheapest = min(over_budget, key=lambda i: i["price"])
         body = (
-            f"ไม่มีข้อเกณฑ์ที่ราคากลางไม่เกิน {budget:,.0f} บาท "
-            f"ราคาต่ำสุดในหมวดนี้คือ:\n{_item_line(cheapest, catalog)}"
-        )
+            f"No item has a reference price within {budget:,.0f} THB. The lowest in this group is:\n"
+            if en
+            else f"ไม่มีข้อเกณฑ์ที่ราคากลางไม่เกิน {budget:,.0f} บาท "
+            "ราคาต่ำสุดในหมวดนี้คือ:\n"
+        ) + _item_line(cheapest, catalog, en)
     elif not items:
-        body = _overview(catalog)
+        body = _overview(catalog, en)
     elif len(items) <= 2:
-        body = "\n\n".join(_item_block(i, catalog) for i in items)
+        body = "\n\n".join(_item_block(i, catalog, en) for i in items)
     else:
+        lines = "\n".join(_item_line(i, catalog, en) for i in items)
         body = (
-            f"เกณฑ์ที่เกี่ยวข้องมี {len(items)} ข้อ:\n"
-            + "\n".join(_item_line(i, catalog) for i in items)
-            + "\n\nระบุแบบที่ ขนาด การใช้งาน หรืองบประมาณ "
+            f"{len(items)} related items:\n{lines}\n\n"
+            "Add the type, size, use or budget (such as \"type 2\" or \"budget 20,000\") "
+            "to see the full minimum specification."
+            if en
+            else f"เกณฑ์ที่เกี่ยวข้องมี {len(items)} ข้อ:\n{lines}\n\n"
+            "ระบุแบบที่ ขนาด การใช้งาน หรืองบประมาณ "
             "(เช่น \"แบบที่ 2\" หรือ \"งบ 20,000\") เพื่อดูสเปคขั้นต่ำเต็ม"
         )
 
-    return _finish(body)
+    return _finish(body, en)

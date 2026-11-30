@@ -58,6 +58,20 @@ LABELS = {
 }
 
 
+LABELS_EN = {
+    **{c: label for c, label in LABELS.items() if label.isascii()},
+    "price": "price within the reference price (with VAT)",
+    "word": "word processor", "sheet": "spreadsheet", "slide": "presentation",
+    "mail": "e-mail", "admin": "central administration",
+    "boost_ghz": "maximum speed (GHz)", "screen_in": "screen (inch)",
+    "res_w": "horizontal resolution", "camera": "720p camera",
+    "dual_band": "2.4 and 5 GHz", "os_cores": "supported CPU (core)",
+}
+
+# Marks an answer that contains check results, by language.
+CHECKED = {False: "ข้อที่ระบบตรวจได้", True: "checks the system can read"}
+
+
 def _text(row):
     return f"{row['Title']}\n{row['Description']}"
 
@@ -259,16 +273,20 @@ def candidates(item, catalog):
     return good, (bad[0] if bad else None)
 
 
-def describe(results):
+def describe(results, en=False):
+    labels = LABELS_EN if en else LABELS
+
     def names(wanted):
         return ", ".join(
-            LABELS[c] + (f" {shown}" if wanted is False and shown else "")
+            labels[c] + (f" {shown}" if wanted is False and shown else "")
             for c, ok, shown in results if ok is wanted
         )
 
-    parts = [f"ผ่าน {sum(ok is True for _, ok, _ in results)}/{len(results)} ข้อที่ระบบตรวจได้"]
+    score = f"{sum(ok is True for _, ok, _ in results)}/{len(results)}"
+    parts = [f"passes {score} {CHECKED[True]}" if en else f"ผ่าน {score} {CHECKED[False]}"]
     if names(False):
-        parts.append(f"ไม่ผ่าน: {names(False)}")
+        failing = names(False).replace("ต้อง ≥", "needs ≥") if en else names(False)
+        parts.append(f"{'fails' if en else 'ไม่ผ่าน'}: {failing}")
     if names(None):
-        parts.append(f"ไม่ยืนยัน: {names(None)}")
+        parts.append(f"{'not stated' if en else 'ไม่ยืนยัน'}: {names(None)}")
     return "; ".join(parts)
