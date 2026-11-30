@@ -54,6 +54,7 @@ K = 5
 with open("eval/thai_queries.csv", encoding="utf-8") as f:
     cases = list(csv.DictReader(f))
 
+<<<<<<< HEAD
 hits = 0
 for case in cases:
     titles = [d.metadata["title"] for d in retriever.invoke(case["query"])[:K]]
