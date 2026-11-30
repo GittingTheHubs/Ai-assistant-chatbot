@@ -30,5 +30,6 @@ Offline, no Ollama needed:
 - `python test_recommend.py`
 - `python test_compare.py`
 - `python test_refresh.py`
+- `python test_context.py`
 
 Retrieval quality, needs Ollama: `python eval/recall_at_k.py`
