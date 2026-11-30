@@ -114,9 +114,9 @@ def grade(case, answer, kind, recommended):
         return not recommended and bool(REFUSE.search(answer))
     if check == "ict68":
         items = {int(n) for n in expected.split(",")}
-        shown = {int(n) for n in re.findall(r"(?:###|^-) ข้อ (\d+):", answer, re.M)}
+        shown = {int(n) for n in re.findall(r"(?:###|^-) (?:ข้อ|Item) (\d+):", answer, re.M)}
         products = ICT_MAP[ICT_MAP["item"].isin(items)]["title"]
-        detailed = {int(n) for n in re.findall(r"### ข้อ (\d+):", answer)}
+        detailed = {int(n) for n in re.findall(r"### (?:ข้อ|Item) (\d+):", answer)}
         return (
             kind == "ICT68 Engine"
             and shown == items
@@ -144,6 +144,8 @@ def selftest():
     assert not grade(none, "Here is Safetica", "", []) and not grade(none, "ไม่มี", "", ["x"])
     ict = {"check": "ict68", "expected": "9", "question": "q"}
     assert grade(ict, "### ข้อ 9: x\n_อ้างอิง", "ICT68 Engine", [])
+    assert grade(ict, "### Item 9: x\n_Source:", "ICT68 Engine", [])
+    assert not grade(ict, "### Item 10: x\n_Source:", "ICT68 Engine", [])
     assert not grade(ict, "### ข้อ 9: x\n### ข้อ 10: x\n_อ้างอิง", "ICT68 Engine", [])
     laptop = {"check": "recommend", "expected": "ThinkPad|ExpertBook", "question": "ไม่เกิน 20000"}
     cheap = LIVE[LIVE["Title"].str.contains("E15 G3")].iloc[0]["Title"]
