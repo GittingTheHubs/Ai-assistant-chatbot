@@ -10,6 +10,7 @@ built in Python from two CSV files, so the LLM cannot invent a price
 or a spec.
 
     data/ict68/ict68_items.csv        70 items: price + minimum specs
+    data/ict68/ict68_checks.csv       minimums ict68_specs.py can check
     data/ict68/ict68_product_map.csv  item -> MON product title,
                                       likely matches, not yet
                                       verified by MON sales
@@ -24,6 +25,8 @@ import re
 from typing import List, Optional
 
 import pandas as pd
+
+import ict68_specs
 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -274,19 +277,41 @@ def _products(item: dict, catalog: pd.DataFrame) -> List[str]:
     return lines
 
 
+def _link(row) -> str:
+    return f"[{row['Title']}]({row['URL']}) ราคา {row['Price_Display']}"
+
+
+def _checked_products(item: dict, catalog: pd.DataFrame) -> List[str]:
+    """Up to three products whose page shows nothing below the minimum."""
+    mapped = set(_mapped(catalog)[_mapped(catalog)["item"] == item["item"]]["title"])
+    good, near = ict68_specs.candidates(item, catalog)
+    lines = [
+        f"- {_link(row)} ({ict68_specs.describe(results)})"
+        for row, results in good
+        if row["Title"] not in mapped
+    ][:3]
+    if not lines and not mapped and near:
+        row, results = near
+        lines.append(
+            "- ยังไม่พบสินค้าบนเว็บที่ผ่านข้อนี้ ใกล้ที่สุดคือ "
+            f"{_link(row)} ({ict68_specs.describe(results)})"
+        )
+    return lines
+
+
 def _item_block(item: dict, catalog: pd.DataFrame) -> str:
     specs = "\n".join(f"- {s.strip()}" for s in item["specs"].split(" | "))
-    products = _products(item, catalog)
+    products = _products(item, catalog) + _checked_products(item, catalog)
     product_text = (
         "\n".join(products)
         if products
-        else "- ยังไม่มีสินค้าที่จับคู่กับข้อนี้ " + CONTACT
+        else "- ยังไม่มีสินค้าบนเว็บที่จับคู่กับข้อนี้ " + CONTACT
     )
     return (
         f"### ข้อ {item['item']}: {item['name']}\n"
         f"**ราคากลาง:** {_price(item)}\n\n"
         f"**คุณลักษณะพื้นฐาน (ขั้นต่ำ):**\n{specs}\n\n"
-        f"**สินค้า MON ที่น่าจะเข้าเกณฑ์ (รอฝ่ายขายยืนยันสเปค):**\n{product_text}"
+        f"**สินค้า MON ที่เกี่ยวข้อง (รอฝ่ายขายยืนยันสเปค):**\n{product_text}"
     )
 
 
@@ -308,6 +333,47 @@ def _overview(catalog: pd.DataFrame) -> str:
         f"ข้อที่ MON มีสินค้าที่น่าจะเข้าเกณฑ์: "
         f"{', '.join(str(n) for n in mapped)}"
     )
+
+
+def _check_product(title: str, catalog: pd.DataFrame) -> str:
+    """Check one product against every item it could be bought under."""
+    rows = catalog[catalog["Title"] == title]
+    kind = None if rows.empty else ict68_specs.kind_of(rows.iloc[0])
+    if kind is None:
+        return (
+            f"ยังไม่มีข้อมูลยืนยันว่า **{title}** เข้าเกณฑ์ข้อใด"
+            f"ในฉบับ ธ.ค. 2568 {CONTACT}"
+        )
+    row = rows.iloc[0]
+    lines = []
+    for number in ict68_specs.items_of_kind(kind):
+        item = BY_NO[number]
+        results = ict68_specs.evaluate(row, item)
+        failed = any(ok is False for _, ok, _ in results)
+        lines.append(
+            f"- ข้อ {number}: {item['name']} ราคากลาง {_price(item)} "
+            f"**{'ไม่ผ่าน' if failed else 'ยังยืนยันไม่ได้ครบ'}** ({ict68_specs.describe(results)})"
+        )
+    return (
+        f"ตรวจ {_link(row)} จากข้อมูลบนเว็บเทียบกับเกณฑ์:\n"
+        + "\n".join(lines)
+        + f"\n\n{CONTACT}"
+    )
+
+
+CHECK_NOTE = (
+    "_ผลตรวจอ่านจากหน้าสินค้าเท่าที่ระบุไว้ ไม่ครบทุกบรรทัดของเกณฑ์ "
+    "\"ไม่ยืนยัน\" คือหน้าเว็บไม่บอก และนับราคาว่าผ่านเมื่อบวก VAT 7% แล้วยังไม่เกิน_"
+)
+
+
+def _finish(body: str) -> str:
+    """Every answer carries a link and the disclaimer."""
+    if "ข้อที่ระบบตรวจได้" in body:
+        body += f"\n\n{CHECK_NOTE}"
+    if "https://mon.co.th" not in body:
+        body += "\n\nดูสินค้าทั้งหมด: https://mon.co.th"
+    return f"{body}\n\n{DISCLAIMER}"
 
 
 def answer(
@@ -336,11 +402,8 @@ def answer(
                 + "\n\n".join(_item_block(i, catalog) for i in items)
             )
         else:
-            body = (
-                f"ยังไม่มีข้อมูลยืนยันว่า **{product_title}** เข้าเกณฑ์ข้อใด"
-                f"ในฉบับ ธ.ค. 2568 {CONTACT}"
-            )
-        return f"{body}\n\n{DISCLAIMER}"
+            body = _check_product(product_title, catalog)
+        return _finish(body)
 
     items = find_items(question)
 
@@ -369,4 +432,4 @@ def answer(
             "(เช่น \"แบบที่ 2\" หรือ \"งบ 20,000\") เพื่อดูสเปคขั้นต่ำเต็ม"
         )
 
-    return f"{body}\n\n{DISCLAIMER}"
+    return _finish(body)
