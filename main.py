@@ -24,7 +24,7 @@ NUM_PREDICT = 700
 TEMPERATURE = 0.0
 SEED = 42
 
-DATASET = "products_enriched.csv"
+DATASET = "products_live.csv"
 
 MAX_MEMORY_TURNS = 6
 MAX_DOC_CHARS = 1800

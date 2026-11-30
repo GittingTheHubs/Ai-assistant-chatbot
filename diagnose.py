@@ -14,7 +14,7 @@ Run:  python diagnose.py
 
 import pandas as pd
 
-SRC = "products_enriched.csv"
+SRC = "products_live.csv"
 
 # ---------------------------------------------------------------
 # 1. Encoding + data sanity check (no vector store needed)

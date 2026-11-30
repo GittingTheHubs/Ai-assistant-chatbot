@@ -135,7 +135,7 @@ def test_answers():
     check(kind == "ICT68 Engine", "routed to ICT68 Engine")
     check("ข้อ 18" in answer and "ข้อ 21" in answer, "shows both tier-1 log items")
     check("50,000 บาท" in answer and "8,000 บาท/เดือน" in answer, "exact ราคากลาง")
-    for title in ["zcrLog ICT1 - Log พรบ. ICT 1", "SRAN NG50 - Log ICT 1", "NetEvid V110 ICT 1"]:
+    for title in ["zcrLog ICT1 - Log พรบ. ICT 1", "SRAN NG50 - Log ICT 1"]:
         check(title in answer, f"links {title}")
     check("https://mon.co.th/products/" in answer, "has a product link")
     check("ธันวาคม 2568" in answer, "has the disclaimer")

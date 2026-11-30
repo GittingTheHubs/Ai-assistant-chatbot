@@ -17,10 +17,14 @@ Run from the repo root (needs Ollama running):
     python eval/recall_at_k.py                                # bge-m3 (default)
     EMBED_MODEL=mxbai-embed-large python eval/recall_at_k.py  # old baseline
 
-Results (27 queries):            hit@5   top-1   precision@5
+Results                          hit@5   top-1   precision@5
+  all 720 products, 27 queries:
     mxbai-embed-large + MMR       7/27    3/27    5%
     bge-m3 + MMR                 26/27   22/27   32%
-    bge-m3 + similarity (now)    26/27   22/27   62%
+    bge-m3 + similarity          26/27   22/27   62%
+  products on the store only, 24 queries (no_match_queries.csv has the
+  3 that nothing on the store answers):
+    bge-m3 + similarity (now)    21/24   19/24   50%
 """
 
 import csv

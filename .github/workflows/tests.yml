@@ -19,7 +19,8 @@ jobs:
         with:
           python-version: "3.14"
       # The suites stub Ollama, LangChain and Chroma.
-      - run: pip install pandas==3.0.6
+      - run: pip install pandas==3.0.6 beautifulsoup4==4.15.0 lxml==6.1.3
       - run: python test_ict68.py
       - run: python test_recommend.py
       - run: python test_compare.py
+      - run: python test_refresh.py

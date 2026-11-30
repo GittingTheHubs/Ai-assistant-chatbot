@@ -6,8 +6,10 @@ from langchain_chroma import Chroma
 from langchain_core.documents import Document
 from langchain_ollama import OllamaEmbeddings
 
+from vector_sync import sync
 
-SRC = "products_enriched.csv"
+
+SRC = "products_live.csv"
 
 # Override with the EMBED_MODEL env var (eval/recall_at_k.py compares
 # models). Each model keeps its own DB: vectors from different models
@@ -22,8 +24,8 @@ DB_LOCATION = (
 )
 
 # IMPORTANT:
-# Set True ONCE if you want to rebuild the database after changing
-# products_enriched.csv or changing the embedding/content structure.
+# vector_sync picks up catalog and content changes. Set True ONCE only to
+# rebuild a damaged database.
 REBUILD_DB = False
 
 DESC_CHARS = 1500
@@ -123,7 +125,7 @@ def build_content(row):
 
 documents = []
 
-for i, row in df.iterrows():
+for _, row in df.iterrows():
 
     title = str(
         row.get("Title", "")
@@ -168,7 +170,7 @@ for i, row in df.iterrows():
                 ),
             },
 
-            id=str(i),
+            id=row["Handle"],
         )
     )
 
@@ -190,45 +192,12 @@ vector_store = Chroma(
 
 
 # ============================================================
-# BUILD DATABASE IF EMPTY
+# SYNC DATABASE
 # ============================================================
 
-# != instead of == 0: an interrupted build leaves a partial collection.
-if vector_store._collection.count() != len(documents):
+embedded, deleted = sync(vector_store, documents)
 
-    vector_store.reset_collection()
-
-    print("Building vector database...")
-
-    batch_size = 25
-
-    for i in range(
-        0,
-        len(documents),
-        batch_size
-    ):
-
-        batch = documents[
-            i:i + batch_size
-        ]
-
-        print(
-            f"  Embedding {i + 1} - "
-            f"{min(i + batch_size, len(documents))}"
-        )
-
-        vector_store.add_documents(
-            batch
-        )
-
-    print("Done!")
-
-else:
-
-    print(
-        "Database already exists. "
-        "Skipping embedding."
-    )
+print(f"Embedded {embedded} new or changed products, removed {deleted}.")
 
 
 print(
