@@ -65,8 +65,9 @@ AFFIRMATIVE_WORDS = {
 }
 
 DECLINE_WORDS = {
-    "no", "nah", "nope", "not now", "later", "skip", "cancel", "never mind",
-    "ไม่", "ไม่เป็นไร", "ยังไม่", "ยกเลิก", "ไว้ก่อน", "ข้าม",
+    "no", "nah", "nope", "not now", "later", "skip", "cancel",
+    "never mind", "nevermind", "stop", "exit", "quit", "forget it",
+    "ไม่", "ไม่เป็นไร", "ยังไม่", "ยกเลิก", "ไว้ก่อน", "ข้าม", "พอแล้ว", "หยุด",
 }
 
 
@@ -83,7 +84,7 @@ def new_lead_state() -> Dict:
         "products": [],
         "qty_budget": "",
         "summary": "",
-        "language": "EN",
+        "language": "",
         "score": "Cold",
     }
 
@@ -134,9 +135,8 @@ def parse_name_and_company(text: str) -> Tuple[str, str]:
       'Alice / Monster Tech'
     """
     cleaned = text.strip()
-    # Strip conversational prefixes
     cleaned = re.sub(
-        r"^(?:my name is|i am|i'm|name is|ชื่อ|ผมชื่อ|ดิฉันชื่อ)\s+",
+        r"^(?:my name is|i am|i'm|name is|ผมชื่อ|ดิฉันชื่อ|หนูชื่อ|ชื่อ|คุณ)\s*",
         "",
         cleaned,
         flags=re.IGNORECASE,
@@ -173,11 +173,9 @@ def qualify_lead(state: Dict, full_history_text: str) -> str:
     )
     has_budget = bool(BUDGET_RE.search(full_history_text))
 
-    # HOT: Ready to buy / quote request with bulk qty, ICT68, budget, or corporate context
     if (qty_val and qty_val >= 5) or has_ict68 or (has_quote_intent and (has_budget or has_enterprise)):
         return "Hot"
 
-    # WARM: Specific product/quote interest with valid contact details
     if state.get("products") or has_quote_intent or has_budget:
         return "Warm"
 
@@ -198,7 +196,7 @@ def save_lead_to_csv(state: Dict, filepath: str = LEADS_CSV) -> Dict:
         "Interested_Products": ", ".join(dict.fromkeys(state.get("products", []))) or "General IT Solution",
         "Quantity_or_Budget": state.get("qty_budget") or "Not specified",
         "Requirement_Summary": state.get("summary", ""),
-        "Language": state.get("language", "EN"),
+        "Language": state.get("language") or "EN",
     }
 
     df_new = pd.DataFrame([row], columns=LEAD_COLUMNS)
@@ -237,10 +235,18 @@ def _is_affirmative(text: str) -> bool:
     thai_affirmatives = ("สนใจ", "ตกลง", "ได้เลย", "เอาเลย", "รบกวนด้วย", "ได้ครับ", "ได้ค่ะ", "ครับ", "ค่ะ")
     return len(norm) <= 25 and any(w in norm for w in thai_affirmatives)
 
+
 def _is_decline(text: str) -> bool:
     norm = re.sub(r"[^\w\s\u0e00-\u0e7f']", "", text.lower()).strip()
-    return norm in DECLINE_WORDS or norm.startswith(("no ", "ไม่", "ยกเลิก", "cancel"))
-
+    if norm in DECLINE_WORDS:
+        return True
+    if norm.startswith(("no ", "ไม่", "ยกเลิก", "cancel", "stop", "skip", "nevermind", "never mind")):
+        return True
+    decline_phrases = (
+        "cancel", "nevermind", "never mind", "forget it", "not interested",
+        "don't want", "dont want", "stop", "ยกเลิก", "ไม่เอาแล้ว", "ไม่เป็นไร", "ไว้ก่อน",
+    )
+    return len(norm) <= 40 and any(p in norm for p in decline_phrases)
 
 def handle_lead_turn(
     question: str,
@@ -254,13 +260,20 @@ def handle_lead_turn(
     is active OR when the user explicitly requests a quote/sales callback.
     Returns a response string if handled, or None to continue normal RAG.
     """
-    thai = is_thai(question)
-    lead_state["language"] = "TH" if thai else "EN"
+    stage = lead_state.get("stage", "idle")
+
+    # Lock the language once a lead flow starts so ASCII-only replies
+    # (like phone/email) do not switch a Thai session into English.
+    if stage == "idle" or not lead_state.get("language"):
+        thai = is_thai(question)
+        lead_state["language"] = "TH" if thai else "EN"
+    else:
+        if is_thai(question):
+            lead_state["language"] = "TH"
+        thai = lead_state["language"] == "TH"
 
     if active_product and active_product not in lead_state["products"]:
         lead_state["products"].append(active_product)
-
-    stage = lead_state.get("stage", "idle")
 
     # Allow user to exit the lead capture flow at any step
     if stage != "idle" and _is_decline(question):
@@ -306,7 +319,6 @@ def handle_lead_turn(
     # 3. Collect Name & Company
     if stage == "ask_name":
         inline_contact = extract_contact_info(question)
-        # Strip contact info before parsing name/company
         name_text = EMAIL_RE.sub("", question)
         name_text = PHONE_RE.sub("", name_text)
         name_text = LINE_RE.sub("", name_text).strip(" ,|-")
@@ -319,14 +331,14 @@ def handle_lead_turn(
             lead_state["contact"] = inline_contact
             lead_state["stage"] = "ask_details"
             return (
-                f"ขอบคุณครับคุณ {name} บันทึกช่องทางติดต่อเรียบร้อยครับ สุดท้ายนี้รบกวนแจ้ง **จำนวนที่ต้องการใช้งาน** หรือ **งบประมาณโดยประมาณ** (หากยังไม่ระบุ สามารถพิมพ์ 'ยังไม่ระบุ' ได้ครับ)"
+                f"ขอบคุณครับคุณ{name} บันทึกช่องทางติดต่อเรียบร้อยครับ สุดท้ายนี้รบกวนแจ้ง **จำนวนที่ต้องการใช้งาน** หรือ **งบประมาณโดยประมาณ** (หากยังไม่ระบุ สามารถพิมพ์ 'ยังไม่ระบุ' ได้ครับ)"
                 if thai else
                 f"Thank you, {name}. I've noted your contact info. Lastly, could you share your **estimated quantity** or **approximate budget**? (You can type 'not sure' if undecided.)"
             )
 
         lead_state["stage"] = "ask_contact"
         return (
-            f"ขอบคุณครับคุณ {name} รบกวนขอ **เบอร์โทรศัพท์, LINE ID หรืออีเมล** ที่สะดวกให้ฝ่ายขายติดต่อกลับครับ"
+            f"ขอบคุณครับคุณ{name} รบกวนขอ **เบอร์โทรศัพท์, LINE ID หรืออีเมล** ที่สะดวกให้ฝ่ายขายติดต่อกลับครับ"
             if thai else
             f"Thank you, {name}. What is the best **Phone Number, LINE ID, or Email** for our sales specialist to reach you?"
         )
@@ -343,7 +355,6 @@ def handle_lead_turn(
 
         lead_state["contact"] = contact
 
-        # Check if we already captured quantity/budget from earlier turns
         history_blob = " ".join([m.get("user", "") for m in memory] + [lead_state.get("summary", ""), question])
         _, qb = extract_qty_and_budget(history_blob)
         if qb and not lead_state["qty_budget"]:
@@ -422,6 +433,7 @@ def maybe_append_lead_offer(
 
     thai = is_thai(question)
     lead_state["stage"] = "offer_pending"
+    lead_state["language"] = "TH" if thai else "EN"
     lead_state["summary"] = question.strip()
     if active_product and active_product not in lead_state["products"]:
         lead_state["products"].append(active_product)

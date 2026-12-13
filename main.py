@@ -248,7 +248,7 @@ CONVERSATION CONTEXT
 ============================================================
 LANGUAGE RULES
 ============================================================
-
+- {lang_rule}
 1. Reply in the SAME language as the customer's latest question.
 
 2. If the customer asks in English:
@@ -1067,36 +1067,33 @@ def get_row_by_title(title: str):
     return matches.iloc[0]
 
 
+def _title_aliases(title: str) -> List[str]:
+    aliases = [title]
+    if " - " in title:
+        prefix = title.split(" - ", 1)[0].strip()
+        if len(normalize_text(prefix)) >= 4 and normalize_text(prefix) not in STOPWORDS:
+            aliases.append(prefix)
+    return aliases
+
+
 def exact_product_match(query: str) -> Optional[str]:
-    """
-    Find a product when its title/name is explicitly present
-    in the customer's question.
-
-    Longest match wins.
-    """
-
     q_norm = normalize_text(query)
-
     candidates = []
 
     for title in product_titles():
-
-        title_norm = normalize_text(title)
-
-        if len(title_norm) < 3:
-            continue
-
-        if title_norm in q_norm:
-            candidates.append(title)
+        for alias in _title_aliases(title):
+            alias_norm = normalize_text(alias)
+            if len(alias_norm) < 3:
+                continue
+            pattern = r"(?<![a-z0-9])" + re.escape(alias_norm).replace(r"\ ", r"\s+") + r"(?![a-z0-9])"
+            if re.search(pattern, q_norm):
+                candidates.append((len(alias_norm), title))
 
     if candidates:
-        return max(
-            candidates,
-            key=len
-        )
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        return candidates[0][1]
 
     return None
-
 
 def special_product_alias(query: str) -> Optional[str]:
     """
@@ -1876,10 +1873,21 @@ def handle_price_query(
             return "\n".join(results)
 
     # --------------------------------------------------------
-    # 4. Generic price question
+    # 4. Generic or unfound product price question
     # --------------------------------------------------------
+    thai = wants_thai(query)
+    if len(search_query) > 2:
+        return (
+            f"ขออภัยครับ ไม่พบสินค้า '{search_query}' ในแคตตาล็อกของ Monster Connect ครับ "
+            "หากต้องการให้ฝ่ายขายช่วยตรวจสอบหรือจัดหาสินค้าเพิ่มเติม สามารถแจ้งได้ครับ"
+            if thai else
+            f"Sorry, '{search_query}' was not found in Monster Connect's product catalog. "
+            "Let me know if you'd like our sales team to check availability for you."
+        )
 
     return (
+        "กรุณาระบุชื่อรุ่นหรือสินค้าที่ต้องการทราบราคาครับ"
+        if thai else
         "Please specify the product you want the price for."
     )
 
@@ -3263,7 +3271,7 @@ THE ONLY PRODUCTS YOU MAY MENTION
 ============================================================
 RULES
 ============================================================
-
+- {lang_rule}
 1. Mention ONLY the products listed above, spelled exactly
    as written.
 
@@ -3363,6 +3371,7 @@ def explain_recommendation(
                 "question": question,
                 "shortlist": shortlist_for_prompt(result.rows),
                 "extra": extra,
+                "lang_rule": get_lang_instruction(question),
             }
         )
 
@@ -3942,38 +3951,18 @@ def _title_regex(title_norm: str):
 
 
 def _build_title_index():
-    """
-    One compiled matcher per catalog title, longest title first.
-
-    Longest-first is what keeps "Safetica Pro" and "Safetica"
-    apart: "Safetica Pro" claims its characters before the
-    shorter title gets a chance to match inside them.
-    """
-
     index = []
     seen = set()
 
     for title in product_titles():
+        for alias in _title_aliases(title):
+            norm = normalize_text(alias)
+            if len(norm) < 3 or norm in seen:
+                continue
+            seen.add(norm)
+            index.append((title, norm, _title_regex(norm)))
 
-        norm = normalize_text(title)
-
-        if len(norm) < 3:
-            continue
-
-        if norm in seen:
-            continue
-
-        seen.add(norm)
-
-        index.append(
-            (title, norm, _title_regex(norm))
-        )
-
-    index.sort(
-        key=lambda item: len(item[1]),
-        reverse=True,
-    )
-
+    index.sort(key=lambda item: len(item[1]), reverse=True)
     return index
 
 
@@ -4484,7 +4473,12 @@ CELL_LIMIT = 200
 
 def wants_thai(query: str) -> bool:
     return bool(re.search(r"[฀-๿]", str(query)))
-
+def get_lang_instruction(question: str) -> str:
+    return (
+        "Reply strictly in Thai."
+        if wants_thai(question)
+        else "Reply strictly in English. Do NOT output any Thai characters."
+    )
 
 def _cell(value, limit: int = CELL_LIMIT) -> str:
     """
@@ -5129,7 +5123,7 @@ THE ONLY TWO PRODUCTS YOU MAY MENTION
 ============================================================
 RULES
 ============================================================
-
+- {lang_rule}
 1. Mention ONLY these two products, spelled exactly as
    written above.
 
@@ -5228,6 +5222,7 @@ def explain_comparison(
             {
                 "question": question,
                 "products": comparison_for_prompt(rows, thai),
+                "lang_rule": get_lang_instruction(question),
             }
         )
 
@@ -5275,11 +5270,10 @@ def handle_comparison(
 
     thai = wants_thai(query)
 
+    if targets.source == "partial":
+        return unknown_comparison_answer(targets, thai)
+
     if not targets.is_ready:
-
-        if targets.unknown:
-            return unknown_comparison_answer(targets, thai)
-
         return None
 
     rows = targets.rows[:2]
@@ -5601,6 +5595,7 @@ def generate_answer(
                     "price_table": price_table,
                     "conversation": conversation,
                     "question": question,
+                    "lang_rule": get_lang_instruction(question),
                 }
             )
 
@@ -5717,20 +5712,20 @@ def _process_question_core(
     if lead_state is None:
         lead_state = leads.new_lead_state()
 
+    lead_product = resolve_product(question, None) or active_product
     lead_reply = leads.handle_lead_turn(
         question=question,
         lead_state=lead_state,
         memory=memory,
-        active_product=active_product,
+        active_product=lead_product,
     )
     if lead_reply:
         return (
             lead_reply,
-            active_product,
+            lead_product,
             current_category,
             "Lead Capture Engine",
         )
-    previous_titles = get_last_recommendations(memory)
 
     # ========================================================
     # INTENT DETECTION
@@ -5752,6 +5747,7 @@ def _process_question_core(
     followup = is_followup_question(question)
 
     # "Which one is the cheapest?" directly after a shortlist.
+    previous_titles = get_last_recommendations(memory)
     shortlist_followup = (
         bool(previous_titles)
         and refers_to_shortlist(question)
@@ -6027,6 +6023,7 @@ def _process_question_core(
         is_price_question(question)
         and not recommend_intent
         and not refinement
+        and not is_feature_question(question)
     ):
 
         response = None
@@ -6225,6 +6222,7 @@ def _process_question_core(
     try:
 
         docs = retriever.invoke(
+            
             effective_query
         )
 
