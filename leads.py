@@ -230,8 +230,12 @@ def has_explicit_lead_intent(question: str) -> bool:
 
 def _is_affirmative(text: str) -> bool:
     norm = re.sub(r"[^\w\s\u0e00-\u0e7f']", "", text.lower()).strip()
-    return norm in AFFIRMATIVE_WORDS or any(w in norm.split() for w in {"yes", "sure", "ok", "okay", "ครับ", "ค่ะ", "สนใจ", "ตกลง"})
-
+    if norm in AFFIRMATIVE_WORDS:
+        return True
+    if any(w in norm.split() for w in {"yes", "sure", "ok", "okay", "ครับ", "ค่ะ", "สนใจ", "ตกลง"}):
+        return True
+    thai_affirmatives = ("สนใจ", "ตกลง", "ได้เลย", "เอาเลย", "รบกวนด้วย", "ได้ครับ", "ได้ค่ะ", "ครับ", "ค่ะ")
+    return len(norm) <= 25 and any(w in norm for w in thai_affirmatives)
 
 def _is_decline(text: str) -> bool:
     norm = re.sub(r"[^\w\s\u0e00-\u0e7f']", "", text.lower()).strip()
@@ -301,22 +305,31 @@ def handle_lead_turn(
 
     # 3. Collect Name & Company
     if stage == "ask_name":
-        # Check if user already pasted contact info in the same message
         inline_contact = extract_contact_info(question)
-        name, company = parse_name_and_company(question)
+        # Strip contact info before parsing name/company
+        name_text = EMAIL_RE.sub("", question)
+        name_text = PHONE_RE.sub("", name_text)
+        name_text = LINE_RE.sub("", name_text).strip(" ,|-")
+
+        name, company = parse_name_and_company(name_text)
         lead_state["name"] = name
         lead_state["company"] = company
 
         if inline_contact:
             lead_state["contact"] = inline_contact
             lead_state["stage"] = "ask_details"
-        else:
-            lead_state["stage"] = "ask_contact"
             return (
-                f"ขอบคุณครับคุณ {name} รบกวนขอ **เบอร์โทรศัพท์, LINE ID หรืออีเมล** ที่สะดวกให้ฝ่ายขายติดต่อกลับครับ"
+                f"ขอบคุณครับคุณ {name} บันทึกช่องทางติดต่อเรียบร้อยครับ สุดท้ายนี้รบกวนแจ้ง **จำนวนที่ต้องการใช้งาน** หรือ **งบประมาณโดยประมาณ** (หากยังไม่ระบุ สามารถพิมพ์ 'ยังไม่ระบุ' ได้ครับ)"
                 if thai else
-                f"Thank you, {name}. What is the best **Phone Number, LINE ID, or Email** for our sales specialist to reach you?"
+                f"Thank you, {name}. I've noted your contact info. Lastly, could you share your **estimated quantity** or **approximate budget**? (You can type 'not sure' if undecided.)"
             )
+
+        lead_state["stage"] = "ask_contact"
+        return (
+            f"ขอบคุณครับคุณ {name} รบกวนขอ **เบอร์โทรศัพท์, LINE ID หรืออีเมล** ที่สะดวกให้ฝ่ายขายติดต่อกลับครับ"
+            if thai else
+            f"Thank you, {name}. What is the best **Phone Number, LINE ID, or Email** for our sales specialist to reach you?"
+        )
 
     # 4. Collect Contact Information
     if stage == "ask_contact":

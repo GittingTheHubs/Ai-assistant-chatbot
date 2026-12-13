@@ -8,21 +8,13 @@ from langchain_ollama import OllamaEmbeddings
 
 from vector_sync import sync
 
-<<<<<<< HEAD
-SRC = "products_enriched.csv"
-=======
 
 SRC = "products_live.csv"
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 
 # Override with the EMBED_MODEL env var (eval/recall_at_k.py compares
 # models). Each model keeps its own DB: vectors from different models
 # cannot share one collection.
-<<<<<<< HEAD
-# bge-m3 reads Thai; mxbai-embed-large did not (Thai Recall@5 96% vs 26%,
-=======
 # bge-m3 reads Thai; mxbai-embed-large did not (Thai hit@5 26/27 vs 7/27,
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 # eval/recall_at_k.py). First run builds its DB: `ollama pull bge-m3` first.
 EMBED_MODEL = os.environ.get("EMBED_MODEL", "bge-m3")
 DB_LOCATION = (
@@ -55,12 +47,8 @@ print(f"Loaded {len(df)} products, {len(df.columns)} columns")
 # Set EMBED_ON_CPU=1 when the GPU cannot hold bge-m3 and qwen2.5:7b together
 # (6 GB): otherwise Ollama swaps the two models on every question.
 embeddings = OllamaEmbeddings(
-<<<<<<< HEAD
-    model=EMBED_MODEL
-=======
     model=EMBED_MODEL,
     num_gpu=0 if os.environ.get("EMBED_ON_CPU") == "1" else None,
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 )
 
 

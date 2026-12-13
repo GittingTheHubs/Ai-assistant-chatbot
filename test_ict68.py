@@ -8,10 +8,7 @@ Run:
     python test_ict68.py
 """
 
-<<<<<<< HEAD
-=======
 import re
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 import sys
 
 from test_recommend import bot, check, section, FAILURES  # installs stubs
@@ -26,8 +23,6 @@ def ask(question, memory=None):
     return answer, kind
 
 
-<<<<<<< HEAD
-=======
 class Session:
     """Several turns through the real router, like chat_app.py."""
 
@@ -42,7 +37,6 @@ class Session:
         return answer, kind
 
 
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
 def nums(question):
     return [i["item"] for i in ict68.find_items(question)]
 
@@ -55,11 +49,7 @@ def test_data():
     check(all(i["price"] > 0 for i in ict68.ITEMS), "every item has a price")
     check(all(str(i["specs"]).strip() for i in ict68.ITEMS), "every item has specs")
 
-<<<<<<< HEAD
-    # Every ราคากลาง, read a second time from the PDF headings.
-=======
     # Every ราคากลาง, typed separately from ict68_items.csv.
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
     pdf_prices = [
         130000, 330000, 780000, 20000, 24000, 34000, 20000, 26000, 19000, 24000,
         30000, 17000, 21000, 10000, 22000, 35000, 590000, 8000, 13000, 18000,
@@ -94,10 +84,7 @@ def test_intent():
     for q in [
         "zcrLog ICT1 ราคาเท่าไหร่", "Recommend me a laptop", "แนะนำ firewall",
         "Compare Safetica and Safetica Pro", "ราคา SRAN NG50",
-<<<<<<< HEAD
-=======
         "มีส่วนลดสำหรับหน่วยงานรัฐไหม", "แบบที่ 2", "งบ 20,000", "store policy",
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
     ]:
         check(not ict68.is_ict68_query(q), f"not ICT68: {q}")
 
@@ -123,8 +110,6 @@ def test_item_detection():
         "ราคากลาง os server": [66],
         "โปรแกรมสำนักงาน ราคากลาง": [67, 68, 69],
         "โน้ตบุ๊ก งบ 20,000 ict68": [9, 12],
-<<<<<<< HEAD
-=======
         "โน้ตบุ๊ก งบ 5,000 ict68": [],
         "ราคากลางups": [59, 60, 61, 62, 63],
         "ราคากลางnas": [16],
@@ -136,7 +121,6 @@ def test_item_detection():
         "ราคากลาง windows server": [66],
         "ราคากลางโปรแกรม windows": [65, 66],
         "ราคากลางโน้ตบุ๊ก windows": [9, 10, 11, 12, 13],
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
         "ict68 คืออะไร": [],
     }
     for q, expected in cases.items():
@@ -151,11 +135,7 @@ def test_answers():
     check(kind == "ICT68 Engine", "routed to ICT68 Engine")
     check("ข้อ 18" in answer and "ข้อ 21" in answer, "shows both tier-1 log items")
     check("50,000 บาท" in answer and "8,000 บาท/เดือน" in answer, "exact ราคากลาง")
-<<<<<<< HEAD
-    for title in ["zcrLog ICT1 - Log พรบ. ICT 1", "SRAN NG50 - Log ICT 1", "NetEvid V110 ICT 1"]:
-=======
     for title in ["zcrLog ICT1 - Log พรบ. ICT 1", "SRAN NG50 - Log ICT 1"]:
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
         check(title in answer, f"links {title}")
     check("https://mon.co.th/products/" in answer, "has a product link")
     check("ธันวาคม 2568" in answer, "has the disclaimer")
@@ -163,14 +143,10 @@ def test_answers():
     answer, kind = ask("ราคากลาง firewall ict68 แบบที่ 1")
     check(kind == "ICT68 Engine", "firewall routed to ICT68 Engine")
     check("220,000 บาท" in answer, "firewall ราคากลาง")
-<<<<<<< HEAD
-    check("sales@mon.co.th" in answer, "no confirmed product -> sales contact")
-=======
 
     answer, _ = ask("ราคากลาง NAS")
     check("sales@mon.co.th" in answer, "no product -> sales contact")
     check("https://mon.co.th" in answer, "no product -> still has a link")
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
     check("ธันวาคม 2568" in answer, "disclaimer on unmapped item")
 
     answer, kind = ask("SRAN NG100 เข้าเกณฑ์ ict68 ข้อไหน")
@@ -184,11 +160,6 @@ def test_answers():
     check("ระบุแบบที่" in answer, "many items -> short list with a hint")
 
 
-<<<<<<< HEAD
-if __name__ == "__main__":
-
-    for test in [test_data, test_intent, test_item_detection, test_answers]:
-=======
 def row(**values):
     base = dict.fromkeys(bot.df.columns, "")
     return {**base, "Price_Min": "", "Price_Max": "", "Price_Display": "", **values}
@@ -427,7 +398,6 @@ def test_routing():
 if __name__ == "__main__":
 
     for test in [test_data, test_intent, test_item_detection, test_answers, test_spec_readers, test_spec_data, test_office, test_english, test_spec_answers, test_routing]:
->>>>>>> db77003d3f4486c5f71403203b5d6e08f44d3e23
         try:
             test()
         except Exception as exc:
